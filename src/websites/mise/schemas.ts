@@ -19,8 +19,22 @@ export const InstructionSchema = z
   .object({
     text: z.string().describe('Instruction text'),
     optional: z.boolean().optional().describe('Whether this step is optional'),
+    ingredients: z
+      .array(z.string())
+      .optional()
+      .describe("Names of the component's ingredients used in this step"),
   })
   .openapi('Instruction');
+
+export const MacrosSchema = z
+  .object({
+    calories: z.number().describe('Energy in kcal'),
+    protein: z.number().describe('Protein in grams'),
+    carbohydrates: z.number().describe('Carbohydrates in grams'),
+    fat: z.number().describe('Fat in grams'),
+    fibre: z.number().describe('Fibre in grams'),
+  })
+  .openapi('Macros');
 
 export const ComponentSchema = z
   .object({
@@ -30,6 +44,7 @@ export const ComponentSchema = z
     instructions: z.array(InstructionSchema).describe('List of instructions'),
     storeable: z.boolean().optional().describe('Whether component can be made ahead'),
     servings: z.number().optional().describe('Number of servings'),
+    macros: MacrosSchema.optional().describe('Estimated macros for a single serving'),
   })
   .openapi('Component');
 

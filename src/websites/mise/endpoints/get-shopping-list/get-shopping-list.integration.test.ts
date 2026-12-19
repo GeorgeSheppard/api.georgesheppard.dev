@@ -19,6 +19,12 @@ vi.mock('@websites/mise/utils/ingredient-categoriser.js', () => ({
   }),
 }));
 
+vi.mock('@websites/mise/utils/ingredient-standardiser.js', () => ({
+  standardiseIngredientNames: vi.fn(async (names: string[]) =>
+    Object.fromEntries(names.map((name) => [name, name]))
+  ),
+}));
+
 describe('Get Shopping List Endpoint', () => {
   test('should return empty shopping list when no meal plan exists', async ({ dynamoClient }) => {
     const app = await createTestApp({ dynamoClient });

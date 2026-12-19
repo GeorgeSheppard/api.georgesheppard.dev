@@ -54,6 +54,18 @@ export interface IRecipeIngredient {
 export interface IInstruction {
   text: string;
   optional?: boolean;
+  ingredients?: string[];
+}
+
+/**
+ * Estimated nutrition for a single serving
+ */
+export interface IMacros {
+  calories: number;
+  protein: number;
+  carbohydrates: number;
+  fat: number;
+  fibre: number;
 }
 
 /**
@@ -67,6 +79,7 @@ export interface IRecipeComponent {
   instructions: IInstruction[];
   storeable?: boolean;
   servings?: number;
+  macros?: IMacros;
 }
 
 /**

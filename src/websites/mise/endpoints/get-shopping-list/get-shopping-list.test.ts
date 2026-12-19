@@ -8,9 +8,15 @@ import type { IMealPlan } from '@core/types/meal-plan.js';
 
 vi.mock('@core/dynamodb/utilities.js');
 vi.mock('@websites/mise/utils/ingredient-categoriser.js');
+vi.mock('@websites/mise/utils/ingredient-standardiser.js', () => ({
+  standardiseIngredientNames: vi.fn(async (names: string[]) =>
+    Object.fromEntries(names.map((name) => [name, name]))
+  ),
+}));
 
 import { getAllRecipesForUser, getMealPlanForUser } from '@core/dynamodb/utilities.js';
 import { categoriseIngredients } from '@websites/mise/utils/ingredient-categoriser.js';
+import { standardiseIngredientNames } from '@websites/mise/utils/ingredient-standardiser.js';
 
 const validUserId = '550e8400-e29b-41d4-a716-446655440000';
 
@@ -26,6 +32,7 @@ function mockContext(userId = validUserId) {
   return createMockContext<ContextWithUserId>({
     userId,
     dynamoClient: { client: {} },
+    openaiClient: { getClient: () => ({}) },
   });
 }
 
@@ -713,5 +720,58 @@ describe('getShoppingList handler', () => {
     vi.mocked(categoriseIngredients).mockRejectedValue(new Error('OpenAI error'));
 
     await expect(getShoppingList(mockContext())).rejects.toThrow('OpenAI error');
+  });
+  it('should merge ingredients that standardise to the same name', async () => {
+    const recipe: IRecipe = {
+      uuid: 'recipe-1',
+      name: 'Steak',
+      description: '',
+      images: [],
+      components: [
+        {
+          uuid: 'comp-1',
+          name: 'Main',
+          servings: 1,
+          ingredients: [
+            { name: 'Pepper', quantity: { unit: Unit.TEASPOON, value: 1 } },
+            { name: 'Black Pepper', quantity: { unit: Unit.TEASPOON, value: 0.5 } },
+            { name: 'black pepper', quantity: { unit: Unit.NO_UNIT } },
+          ],
+          instructions: [],
+        },
+      ],
+    };
+    const mealPlan: IMealPlan = [
+      {
+        date: dateToTimestamp('1/8/2024'),
+        plan: [{ recipeId: 'recipe-1', components: [{ componentId: 'comp-1', servings: 1 }] }],
+      },
+    ];
+
+    vi.mocked(getAllRecipesForUser).mockResolvedValue([recipe]);
+    vi.mocked(getMealPlanForUser).mockResolvedValue(mealPlan);
+    vi.mocked(standardiseIngredientNames).mockResolvedValueOnce({
+      Pepper: 'Black pepper',
+      'Black Pepper': 'Black pepper',
+      'black pepper': 'Black pepper',
+    });
+    vi.mocked(categoriseIngredients).mockResolvedValue({
+      'Black pepper': 'Herbs, Spices & Seasonings',
+    });
+
+    const result = await getShoppingList(mockContext());
+
+    expect(categoriseIngredients).toHaveBeenCalledWith(['Black pepper']);
+    expect(result).toEqual([
+      {
+        ingredient: 'Black pepper',
+        quantities: [
+          { value: 1.5, unit: Unit.TEASPOON },
+          { value: 0, unit: Unit.NO_UNIT },
+        ],
+        category: 'Herbs, Spices & Seasonings',
+        meals: ['Steak'],
+      },
+    ]);
   });
 });
