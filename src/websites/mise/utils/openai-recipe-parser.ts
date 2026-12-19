@@ -15,7 +15,10 @@ const SYSTEM_PROMPT = `You are a recipe parsing assistant. Parse the provided na
      * "quantity": Object with "unit" and optional "value":
        - "unit": The unit of measurement. Use "none" for ingredients without a specific quantity (e.g., "mayonnaise", "salt to taste")
        - "value": Only include this property if there is a numeric quantity. Never use 0 as a value.
-   - "instructions": Array of cooking steps with text and optional "optional" boolean
+   - "instructions": Array of cooking steps. Each step has:
+     * "text": The instruction text
+     * "optional": Whether the step is optional (optional, boolean)
+     * "ingredients": Names of this component's ingredients that are used in this step, copied exactly from the component's "ingredients" list (e.g. a step saying "Add the peppers" lists "Red pepper"). Use an empty array if the step uses none.
    - "storeable": Whether this component can be made ahead (optional, boolean)
    - "servings": Number of servings for this component (optional, number)
    - "macros": Estimated nutrition for ONE serving of this component, based on the ingredients and their quantities divided by "servings" (assume 1 serving if not stated). Use typical nutritional values; a reasonable estimate is fine. Object with numeric "calories" (kcal), "protein", "carbohydrates", "fat" and "fibre" (all grams), rounded to whole numbers.

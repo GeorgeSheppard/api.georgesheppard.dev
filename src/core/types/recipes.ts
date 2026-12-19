@@ -54,6 +54,7 @@ export interface IRecipeIngredient {
 export interface IInstruction {
   text: string;
   optional?: boolean;
+  ingredients?: string[];
 }
 
 /**

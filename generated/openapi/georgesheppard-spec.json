@@ -199,6 +199,13 @@
           "optional": {
             "type": "boolean",
             "description": "Whether this step is optional"
+          },
+          "ingredients": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names of the component's ingredients used in this step"
           }
         },
         "required": [

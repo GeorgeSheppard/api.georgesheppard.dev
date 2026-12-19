@@ -19,6 +19,10 @@ export const InstructionSchema = z
   .object({
     text: z.string().describe('Instruction text'),
     optional: z.boolean().optional().describe('Whether this step is optional'),
+    ingredients: z
+      .array(z.string())
+      .optional()
+      .describe("Names of the component's ingredients used in this step"),
   })
   .openapi('Instruction');
 
