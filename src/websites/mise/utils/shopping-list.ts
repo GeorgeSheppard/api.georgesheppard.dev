@@ -85,6 +85,30 @@ export function createShoppingListData(
   return quantityAndMeals;
 }
 
+export function mergeIngredients(
+  quantityAndMeals: IQuantitiesAndMeals,
+  nameMap: Record<string, string>
+): IQuantitiesAndMeals {
+  const merged: IQuantitiesAndMeals = {};
+
+  for (const [name, { meals, quantities }] of Object.entries(quantityAndMeals)) {
+    const standardName = nameMap[name] ?? name;
+    const target = (merged[standardName] ??= { meals: new Set<string>(), quantities: [] });
+
+    meals.forEach((meal) => target.meals.add(meal));
+    for (const quantity of quantities) {
+      const existing = target.quantities.find((q) => q.unit === quantity.unit);
+      if (!existing) {
+        target.quantities.push({ ...quantity });
+      } else if (quantity.unit !== Unit.NO_UNIT) {
+        existing.value = (existing.value ?? 0) + (quantity.value ?? 0);
+      }
+    }
+  }
+
+  return merged;
+}
+
 export function createShoppingList(
   quantityAndMeals: IQuantitiesAndMeals,
   options: {

@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { ContextWithUserId } from '@core/types/context.js';
 import { getAllRecipesForUser, getMealPlanForUser } from '@core/dynamodb/utilities.js';
-import { createShoppingListData } from '@websites/mise/utils/shopping-list.js';
+import { createShoppingListData, mergeIngredients } from '@websites/mise/utils/shopping-list.js';
 import { categoriseIngredients } from '@websites/mise/utils/ingredient-categoriser.js';
+import { standardiseIngredientNames } from '@websites/mise/utils/ingredient-standardiser.js';
 
 export const ShoppingListItemSchema = z.object({
   ingredient: z.string().describe('Name of the ingredient'),
@@ -42,6 +43,7 @@ export async function getShoppingList(
 ): Promise<GetShoppingListResponse> {
   const userId = c.get('userId');
   const dynamoClient = c.get('dynamoClient');
+  const openaiClient = c.get('openaiClient');
 
   const requestInput =
     input && typeof input === 'object' && 'dates' in input
@@ -59,7 +61,12 @@ export async function getShoppingList(
       selectedDates = new Set(requestInput.dates);
     }
 
-    const quantityAndMeals = createShoppingListData(recipes, mealPlan, selectedDates);
+    const rawQuantityAndMeals = createShoppingListData(recipes, mealPlan, selectedDates);
+    const nameMap = await standardiseIngredientNames(
+      Object.keys(rawQuantityAndMeals),
+      openaiClient.getClient()
+    );
+    const quantityAndMeals = mergeIngredients(rawQuantityAndMeals, nameMap);
     const ingredientNames = Object.keys(quantityAndMeals);
 
     let categories: Record<string, string> | undefined;

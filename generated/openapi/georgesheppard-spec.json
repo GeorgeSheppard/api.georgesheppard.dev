@@ -134,6 +134,9 @@
           "servings": {
             "type": "number",
             "description": "Number of servings"
+          },
+          "macros": {
+            "$ref": "#/components/schemas/Macros"
           }
         },
         "required": [
@@ -201,6 +204,39 @@
         "required": [
           "text"
         ]
+      },
+      "Macros": {
+        "type": "object",
+        "properties": {
+          "calories": {
+            "type": "number",
+            "description": "Energy in kcal"
+          },
+          "protein": {
+            "type": "number",
+            "description": "Protein in grams"
+          },
+          "carbohydrates": {
+            "type": "number",
+            "description": "Carbohydrates in grams"
+          },
+          "fat": {
+            "type": "number",
+            "description": "Fat in grams"
+          },
+          "fibre": {
+            "type": "number",
+            "description": "Fibre in grams"
+          }
+        },
+        "required": [
+          "calories",
+          "protein",
+          "carbohydrates",
+          "fat",
+          "fibre"
+        ],
+        "description": "Estimated macros for a single serving"
       },
       "MealPlan": {
         "type": "array",

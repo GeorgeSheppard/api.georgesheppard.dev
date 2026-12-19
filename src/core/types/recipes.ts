@@ -57,6 +57,17 @@ export interface IInstruction {
 }
 
 /**
+ * Estimated nutrition for a single serving
+ */
+export interface IMacros {
+  calories: number;
+  protein: number;
+  carbohydrates: number;
+  fat: number;
+  fibre: number;
+}
+
+/**
  * A component of a recipe (e.g., "Main dish", "Sauce")
  * Components allow recipes to have multiple parts
  */
@@ -67,6 +78,7 @@ export interface IRecipeComponent {
   instructions: IInstruction[];
   storeable?: boolean;
   servings?: number;
+  macros?: IMacros;
 }
 
 /**
