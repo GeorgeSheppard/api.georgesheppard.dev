@@ -64,7 +64,7 @@ export async function getShoppingList(
     const rawQuantityAndMeals = createShoppingListData(recipes, mealPlan, selectedDates);
     const nameMap = await standardiseIngredientNames(
       Object.keys(rawQuantityAndMeals),
-      openaiClient.getClient()
+      openaiClient
     );
     const quantityAndMeals = mergeIngredients(rawQuantityAndMeals, nameMap);
     const ingredientNames = Object.keys(quantityAndMeals);

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type OpenAI from 'openai';
+import type { OpenAIClientWrapper } from '@core/utils/openai-client.js';
 
 vi.mock('@core/telemetry/logger.js', () => ({
   logger: { warn: vi.fn() },
@@ -8,7 +8,9 @@ vi.mock('@core/telemetry/logger.js', () => ({
 import { standardiseIngredientNames } from './ingredient-standardiser.js';
 
 const create = vi.fn();
-const openaiClient = { chat: { completions: { create } } } as unknown as OpenAI;
+const openaiClient = {
+  getClient: () => ({ chat: { completions: { create } } }),
+} as unknown as OpenAIClientWrapper;
 
 function openaiResponse(ingredients: Array<{ original: string; standard: string }>) {
   return { choices: [{ message: { content: JSON.stringify({ ingredients }) } }] };

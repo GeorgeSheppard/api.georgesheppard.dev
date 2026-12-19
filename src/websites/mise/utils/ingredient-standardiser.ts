@@ -1,6 +1,6 @@
-import OpenAI from 'openai';
 import { z } from 'zod';
 import { logger } from '@core/telemetry/logger.js';
+import { OpenAIClientWrapper } from '@core/utils/openai-client.js';
 
 export type IngredientNameMap = Record<string, string>;
 
@@ -36,13 +36,13 @@ function caseInsensitiveMap(names: string[]): IngredientNameMap {
 
 export async function standardiseIngredientNames(
   names: string[],
-  openaiClient: OpenAI
+  openaiClient: OpenAIClientWrapper
 ): Promise<IngredientNameMap> {
   const fallback = caseInsensitiveMap(names);
   if (names.length < 2) return fallback;
 
   try {
-    const completion = await openaiClient.chat.completions.create({
+    const completion = await openaiClient.getClient().chat.completions.create({
       model: 'gpt-6-luna',
       reasoning_effort: 'none',
       messages: [
