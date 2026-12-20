@@ -71,8 +71,23 @@ infisical_secret() {
     --silent --plain
 }
 
+# Strips whitespace (e.g. a trailing newline pasted into Infisical) and refuses anything that
+# isn't plain printable ASCII, which Docker would otherwise reject as a malformed auth header.
+docker_hub_secret() {
+  local value
+  value="$(infisical_secret "$1" | LC_ALL=C tr -d '[:space:]')"
+  if [[ -z "$value" ]] || LC_ALL=C grep -q '[^[:graph:]]' <<<"$value"; then
+    log "$1 from Infisical /deploy is empty or contains unexpected characters"
+    return 1
+  fi
+  printf '%s' "$value"
+}
+
 log "Logging in to Docker Hub"
-infisical_secret DOCKERHUB_TOKEN | docker login --username "$(infisical_secret DOCKERHUB_USERNAME)" --password-stdin
+DOCKERHUB_USERNAME="$(docker_hub_secret DOCKERHUB_USERNAME)"
+DOCKERHUB_TOKEN="$(docker_hub_secret DOCKERHUB_TOKEN)"
+printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+unset DOCKERHUB_TOKEN
 
 log "Pulling images"
 docker compose pull
