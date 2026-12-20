@@ -10,10 +10,9 @@ set -Eeuo pipefail
 # Required host env vars: INFISICAL_CLIENT_ID, INFISICAL_CLIENT_SECRET, INFISICAL_PROJECT_ID
 # Optional: INFISICAL_ENV (defaults to "prod")
 #
-# Logs in to Docker Hub on every run with DOCKERHUB_USERNAME and DOCKERHUB_TOKEN from the
-# Infisical /deploy folder. These live outside the root folder so they never end up in .env,
-# which is passed to the api container. Logging in each run means a login Docker Desktop
-# dropped (e.g. after it signed out) is restored within 5 minutes rather than breaking pulls.
+# Pulls with DOCKERHUB_USERNAME and DOCKERHUB_TOKEN (a read-only PAT) from the Infisical
+# /deploy folder, rewritten into the script's own Docker config on every run. These live outside
+# the root folder so they never end up in .env, which is passed to the api container.
 # DOCKERHUB_USERNAME must be the lowercase Docker Hub account name: Docker Hub rejects other
 # casing with "malformed HTTP Authorization header".
 #
@@ -73,12 +72,13 @@ infisical_secret() {
     --silent --plain
 }
 
-# Use a Docker config dedicated to this script so the login is saved in a file rather than the
-# macOS keychain, which refuses to store it when there's no interactive session ("User
-# interaction is not allowed"). Docker Desktop's plugins (docker compose) and its current
-# context are linked in so docker keeps working as before.
+# Pull with the read-only Docker Hub PAT by writing it straight into a Docker config used only by
+# this script. No `docker login`, so no credential store or macOS keychain is involved (the
+# keychain refuses writes without an interactive session). Docker Desktop's plugins (docker
+# compose) and current context are linked in so docker keeps working as before.
 log "Preparing Docker config"
 docker_context="$(docker context show)"
+docker_auth="$(printf '%s:%s' "$(infisical_secret DOCKERHUB_USERNAME)" "$(infisical_secret DOCKERHUB_TOKEN)" | base64 | tr -d '\n')"
 export DOCKER_CONFIG="$PWD/.docker"
 mkdir -p "$DOCKER_CONFIG"
 chmod 700 "$DOCKER_CONFIG"
@@ -90,13 +90,13 @@ fi
 if [[ -d "$HOME/.docker/contexts" ]]; then
   ln -sfn "$HOME/.docker/contexts" "$DOCKER_CONFIG/contexts"
 fi
-printf '{"currentContext": "%s"}\n' "$docker_context" > "$DOCKER_CONFIG/config.json"
+(
+  umask 077
+  printf '{"auths": {"https://index.docker.io/v1/": {"auth": "%s"}}, "currentContext": "%s"}\n' \
+    "$docker_auth" "$docker_context" > "$DOCKER_CONFIG/config.json"
+)
 chmod 600 "$DOCKER_CONFIG/config.json"
-docker compose version > /dev/null
-docker info > /dev/null
-
-log "Logging in to Docker Hub"
-infisical_secret DOCKERHUB_TOKEN | docker login --username "$(infisical_secret DOCKERHUB_USERNAME)" --password-stdin
+unset docker_auth
 
 log "Pulling images"
 docker compose pull
