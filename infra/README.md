@@ -31,9 +31,12 @@ constant near the top of `deploy.sh`; update it there if the check is ever recre
 One-time setup on the mac mini:
 
 1. Create a Machine Identity in Infisical (Universal Auth) scoped to read access on the production environment.
-   In that environment, create a `/deploy` folder holding `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (a
-   read-only Docker Hub personal access token, ideally without an expiry). `deploy.sh` logs in with these on every
-   run. They are kept out of the root folder because that is exported to `.env`, which the api container reads.
+   In that environment, create a `/deploy` folder holding `DOCKERHUB_USERNAME` (the lowercase account name, e.g.
+   `georgeshep`; other casing fails with "malformed HTTP Authorization header") and `DOCKERHUB_TOKEN` (a read-only
+   Docker Hub personal access token, ideally without an expiry). `deploy.sh` logs in with these on every run. They
+   are kept out of the root folder because that is exported to `.env`, which the api container reads. The login is
+   saved in `.docker/` next to `deploy.sh` rather than the macOS keychain, which can't be written to without an
+   interactive session.
 2. Install the [Infisical CLI](https://infisical.com/docs/cli/overview) and Docker.
 3. Copy `deploy.sh` into the compose directory (alongside `compose.yaml`) and make it executable:
    ```
