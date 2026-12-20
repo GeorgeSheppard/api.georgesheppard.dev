@@ -82,13 +82,18 @@ docker_context="$(docker context show)"
 export DOCKER_CONFIG="$PWD/.docker"
 mkdir -p "$DOCKER_CONFIG"
 chmod 700 "$DOCKER_CONFIG"
-for dir in cli-plugins contexts; do
-  if [[ -e "$HOME/.docker/$dir" ]]; then
-    ln -sfn "$HOME/.docker/$dir" "$DOCKER_CONFIG/$dir"
-  fi
-done
+if [[ -d "$HOME/.docker/cli-plugins" ]]; then
+  ln -sfn "$HOME/.docker/cli-plugins" "$DOCKER_CONFIG/cli-plugins"
+else
+  ln -sfn /Applications/Docker.app/Contents/Resources/cli-plugins "$DOCKER_CONFIG/cli-plugins"
+fi
+if [[ -d "$HOME/.docker/contexts" ]]; then
+  ln -sfn "$HOME/.docker/contexts" "$DOCKER_CONFIG/contexts"
+fi
 printf '{"currentContext": "%s"}\n' "$docker_context" > "$DOCKER_CONFIG/config.json"
 chmod 600 "$DOCKER_CONFIG/config.json"
+docker compose version > /dev/null
+docker info > /dev/null
 
 log "Logging in to Docker Hub"
 infisical_secret DOCKERHUB_TOKEN | docker login --username "$(infisical_secret DOCKERHUB_USERNAME)" --password-stdin
