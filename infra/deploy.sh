@@ -71,12 +71,13 @@ infisical_secret() {
     --silent --plain
 }
 
-# Strips whitespace (e.g. a trailing newline pasted into Infisical) and refuses anything that
-# isn't plain printable ASCII, which Docker would otherwise reject as a malformed auth header.
+# Strips whitespace and trailing literal "\n" / "\r" sequences (the Infisical UI can save a
+# newline typed after the value as those two characters), then refuses anything empty, with a
+# backslash or that isn't plain printable ASCII, which Docker rejects as a malformed auth header.
 docker_hub_secret() {
   local value
-  value="$(infisical_secret "$1" | LC_ALL=C tr -d '[:space:]')"
-  if [[ -z "$value" ]] || LC_ALL=C grep -q '[^[:graph:]]' <<<"$value"; then
+  value="$(infisical_secret "$1" | LC_ALL=C tr -d '[:space:]' | LC_ALL=C sed -E 's/(\\[nr])+$//')"
+  if [[ -z "$value" || "$value" == *\\* ]] || LC_ALL=C grep -q '[^[:graph:]]' <<<"$value"; then
     log "$1 from Infisical /deploy is empty or contains unexpected characters"
     return 1
   fi
