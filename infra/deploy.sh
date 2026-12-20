@@ -90,7 +90,10 @@ fi
 if [[ -d "$HOME/.docker/contexts" ]]; then
   ln -sfn "$HOME/.docker/contexts" "$DOCKER_CONFIG/contexts"
 fi
-printf '{"currentContext": "%s"}\n' "$docker_context" > "$DOCKER_CONFIG/config.json"
+# The empty auths entry matters: with no auths at all, docker picks a credential store itself,
+# which on macOS is the keychain again.
+printf '{"auths": {"https://index.docker.io/v1/": {}}, "currentContext": "%s"}\n' "$docker_context" \
+  > "$DOCKER_CONFIG/config.json"
 chmod 600 "$DOCKER_CONFIG/config.json"
 docker compose version > /dev/null
 docker info > /dev/null
