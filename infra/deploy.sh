@@ -10,6 +10,11 @@ set -Eeuo pipefail
 # Required host env vars: INFISICAL_CLIENT_ID, INFISICAL_CLIENT_SECRET, INFISICAL_PROJECT_ID
 # Optional: INFISICAL_ENV (defaults to "prod")
 #
+# Logs in to Docker Hub on every run with DOCKERHUB_USERNAME and DOCKERHUB_TOKEN from the
+# Infisical /deploy folder. These live outside the root folder so they never end up in .env,
+# which is passed to the api container. Logging in each run means a login Docker Desktop
+# dropped (e.g. after it signed out) is restored within 5 minutes rather than breaking pulls.
+#
 # Pings healthchecks.io on every run so a silently-broken deploy (expired credentials, a
 # launchd job that stopped firing, Docker itself being down, ...) gets noticed within
 # minutes instead of discovered by accident weeks later. If this box's check hasn't pinged
@@ -56,6 +61,18 @@ infisical export \
   --projectId="$INFISICAL_PROJECT_ID" \
   --env="$INFISICAL_ENV" \
   --format=dotenv-export > .env
+
+infisical_secret() {
+  infisical secrets get "$1" \
+    --token="$INFISICAL_TOKEN" \
+    --projectId="$INFISICAL_PROJECT_ID" \
+    --env="$INFISICAL_ENV" \
+    --path=/deploy \
+    --silent --plain
+}
+
+log "Logging in to Docker Hub"
+infisical_secret DOCKERHUB_TOKEN | docker login --username "$(infisical_secret DOCKERHUB_USERNAME)" --password-stdin
 
 log "Pulling images"
 docker compose pull
