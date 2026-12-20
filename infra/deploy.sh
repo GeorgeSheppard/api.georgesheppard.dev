@@ -14,6 +14,8 @@ set -Eeuo pipefail
 # Infisical /deploy folder. These live outside the root folder so they never end up in .env,
 # which is passed to the api container. Logging in each run means a login Docker Desktop
 # dropped (e.g. after it signed out) is restored within 5 minutes rather than breaking pulls.
+# DOCKERHUB_USERNAME must be the lowercase Docker Hub account name: Docker Hub rejects other
+# casing with "malformed HTTP Authorization header".
 #
 # Pings healthchecks.io on every run so a silently-broken deploy (expired credentials, a
 # launchd job that stopped firing, Docker itself being down, ...) gets noticed within
@@ -70,6 +72,23 @@ infisical_secret() {
     --path=/deploy \
     --silent --plain
 }
+
+# Use a Docker config dedicated to this script so the login is saved in a file rather than the
+# macOS keychain, which refuses to store it when there's no interactive session ("User
+# interaction is not allowed"). Docker Desktop's plugins (docker compose) and its current
+# context are linked in so docker keeps working as before.
+log "Preparing Docker config"
+docker_context="$(docker context show)"
+export DOCKER_CONFIG="$PWD/.docker"
+mkdir -p "$DOCKER_CONFIG"
+chmod 700 "$DOCKER_CONFIG"
+for dir in cli-plugins contexts; do
+  if [[ -e "$HOME/.docker/$dir" ]]; then
+    ln -sfn "$HOME/.docker/$dir" "$DOCKER_CONFIG/$dir"
+  fi
+done
+printf '{"currentContext": "%s"}\n' "$docker_context" > "$DOCKER_CONFIG/config.json"
+chmod 600 "$DOCKER_CONFIG/config.json"
 
 log "Logging in to Docker Hub"
 infisical_secret DOCKERHUB_TOKEN | docker login --username "$(infisical_secret DOCKERHUB_USERNAME)" --password-stdin
