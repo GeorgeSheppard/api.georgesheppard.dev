@@ -72,7 +72,6 @@ export async function callback(
     const session = await encryptSession({
       userId: idTokenPayload.sub,
       email: idTokenPayload.email,
-      accessToken: tokens.access_token,
       refreshToken: tokens.refresh_token,
       expiresAt: Math.floor(Date.now() / 1000) + tokens.expires_in,
     });
