@@ -2,10 +2,11 @@ import { EncryptJWT, jwtDecrypt } from 'jose';
 import { createHash } from 'node:crypto';
 import { config } from '@config/index.js';
 
+// Browsers silently drop cookies over 4096 bytes and the refresh token already uses most of that,
+// so don't add other tokens here.
 export interface SessionData {
   userId: string;
   email: string;
-  accessToken: string;
   refreshToken: string;
   expiresAt: number;
 }

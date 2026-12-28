@@ -42,7 +42,6 @@ describe('session route', () => {
     vi.mocked(decryptSession).mockResolvedValue({
       userId: 'user-123',
       email: 'user@example.com',
-      accessToken: 'access',
       refreshToken: 'refresh',
       expiresAt: Math.floor(Date.now() / 1000) + 3600,
     });
@@ -59,7 +58,6 @@ describe('session route', () => {
     vi.mocked(decryptSession).mockResolvedValue({
       userId: 'user-123',
       email: 'user@example.com',
-      accessToken: 'access',
       refreshToken: 'refresh',
       expiresAt: Math.floor(Date.now() / 1000) + 60,
     });
@@ -85,7 +83,6 @@ describe('session route', () => {
     vi.mocked(decryptSession).mockResolvedValue({
       userId: 'user-123',
       email: 'user@example.com',
-      accessToken: 'access',
       refreshToken: 'refresh',
       expiresAt: Math.floor(Date.now() / 1000) + 60,
     });

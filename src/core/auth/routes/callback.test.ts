@@ -70,6 +70,12 @@ describe('callback route', () => {
     expect(res.status).toBe(302);
     expect(res.headers.get('location')).toBe('https://mise.georgesheppard.dev/dashboard');
     expect(res.headers.getSetCookie().some((c) => c.startsWith('session='))).toBe(true);
+    expect(encryptSession).toHaveBeenCalledWith({
+      userId: 'user-123',
+      email: 'user@example.com',
+      refreshToken: 'refresh',
+      expiresAt: expect.any(Number),
+    });
   });
 
   it('redirects with auth_failed when nonce does not match', async () => {
