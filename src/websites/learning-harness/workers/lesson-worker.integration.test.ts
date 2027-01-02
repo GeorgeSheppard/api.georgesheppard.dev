@@ -17,7 +17,7 @@ const lesson = {
   questions: [{ id: 'q1', prompt: 'Why?' }],
   decision: 'Builds on the last answer',
 };
-const answers = [{ questionId: 'q1', text: 'Chance', confidence: 'Certain' as const }];
+const answers = [{ questionId: 'q1', text: 'Chance', confidence: 90 }];
 const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
 
 const generatorReturning = (output: TutorOutput) => ({

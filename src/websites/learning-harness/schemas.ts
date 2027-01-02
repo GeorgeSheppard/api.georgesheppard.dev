@@ -1,6 +1,5 @@
 import { z } from 'zod';
 
-export const CONFIDENCE_LEVELS = ['Guessing', 'Unsure', 'Fairly sure', 'Certain'] as const;
 export const LESSON_LEVELS = ['Too easy', 'About right', 'Too hard'] as const;
 
 export const LessonBlockSchema = z.object({
@@ -14,13 +13,36 @@ export const LessonQuestionSchema = z.object({
   options: z.array(z.string().min(1)).min(2).optional(),
 });
 
-export const LessonAnswerSchema = z.object({
+// Answers used to have a worded confidence and a separate note on what was unclear
+const WORDED_CONFIDENCE = { Guessing: 10, Unsure: 40, 'Fairly sure': 75, Certain: 100 } as const;
+const WordedAnswerSchema = z.object({
   questionId: z.string(),
   choice: z.string().optional(),
-  text: z.string().max(5000),
-  confidence: z.enum(CONFIDENCE_LEVELS),
-  unclear: z.string().max(5000).optional(),
+  text: z.string(),
+  confidence: z.enum(['Guessing', 'Unsure', 'Fairly sure', 'Certain']),
+  unclear: z.string().optional(),
 });
+
+function upgradeAnswer(answer: unknown): unknown {
+  const worded = WordedAnswerSchema.safeParse(answer);
+  if (!worded.success) return answer;
+  const { text, confidence, unclear, ...rest } = worded.data;
+  return {
+    ...rest,
+    text: [text, unclear && `Unclear: ${unclear}`].filter(Boolean).join('\n\n'),
+    confidence: WORDED_CONFIDENCE[confidence],
+  };
+}
+
+export const LessonAnswerSchema = z.preprocess(
+  upgradeAnswer,
+  z.object({
+    questionId: z.string(),
+    choice: z.string().optional(),
+    text: z.string().max(10_100).describe("The learner's thinking, or their whole answer"),
+    confidence: z.number().int().min(0).max(100).describe('Percentage'),
+  })
+);
 
 export const LessonFeedbackSchema = z.object({
   overall: z.string().min(1),
