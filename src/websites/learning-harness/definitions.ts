@@ -45,20 +45,6 @@ export const getLessonRoute = createRoute({
   },
 });
 
-// Public, because whatever converts the email for the e-reader downloads it
-export const getQuizQrCodeRoute = createRoute({
-  tags: shared.tags,
-  method: 'get',
-  path: '/learning-harness/lessons/{id}/qr.png',
-  request: { params: lessonParams },
-  responses: {
-    200: {
-      content: { 'image/png': { schema: z.string().openapi({ format: 'binary' }) } },
-      description: 'QR code linking to the quiz',
-    },
-  },
-});
-
 export const submitResponseRoute = createRoute({
   ...shared,
   method: 'post',

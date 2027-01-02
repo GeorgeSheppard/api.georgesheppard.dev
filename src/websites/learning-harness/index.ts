@@ -29,14 +29,12 @@ import {
   getDeliveryRoute,
   getLessonRoute,
   getPreferencesRoute,
-  getQuizQrCodeRoute,
   listLessonsRoute,
   submitResponseRoute,
   turnOffDeliveryRoute,
   turnOnDeliveryRoute,
   updatePreferencesRoute,
 } from './definitions.js';
-import { quizQrCode } from './utils/quiz-links.js';
 
 export const tools = [
   createMcpTool(
@@ -78,13 +76,6 @@ export function registerRoutes(app: OpenAPIHono) {
     const lesson = await getLesson(c as ContextWithUserId, c.req.valid('param').id);
     return lesson ? c.json(lesson, 200) : c.json({ error: 'Lesson not found' }, 404);
   });
-
-  app.openapi(getQuizQrCodeRoute, async (c) =>
-    c.body(new Uint8Array(await quizQrCode(c.req.valid('param').id)), 200, {
-      'Content-Type': 'image/png',
-      'Cache-Control': 'public, max-age=31536000, immutable',
-    })
-  );
 
   app.openapi(submitResponseRoute, async (c) => {
     const { id } = c.req.valid('param');
