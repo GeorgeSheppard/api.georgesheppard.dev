@@ -17,7 +17,6 @@ import {
   SaveLessonFeedbackRequestSchema,
   SaveLessonFeedbackResponseSchema,
 } from './endpoints/save-lesson-feedback/save-lesson-feedback.js';
-import { registerQuizRoutes } from './endpoints/quiz/quiz-definition.js';
 import { getLesson } from './endpoints/get-lesson/get-lesson.js';
 import { submitResponse } from './endpoints/submit-response/submit-response.js';
 import {
@@ -54,7 +53,7 @@ export const tools = [
   ),
   createMcpTool(
     'save_lesson_feedback',
-    'Save feedback on a submitted quiz, shown to the learner on the quiz page',
+    'Save feedback on a submitted quiz, shown to the learner on the website',
     SaveLessonFeedbackRequestSchema,
     saveLessonFeedback,
     SaveLessonFeedbackResponseSchema
@@ -69,8 +68,6 @@ export const tools = [
 ];
 
 export function registerRoutes(app: OpenAPIHono) {
-  registerQuizRoutes(app);
-
   app.openapi(listLessonsRoute, async (c) =>
     c.json(await getLessonHistory(c as ContextWithUserId, c.req.valid('query')), 200)
   );
