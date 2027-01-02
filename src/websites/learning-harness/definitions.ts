@@ -3,8 +3,9 @@ import { z } from 'zod';
 import { jwtAuthMiddleware } from '@core/middleware/jwt-auth.js';
 import { GetLessonHistoryResponseSchema } from './endpoints/get-lesson-history/get-lesson-history.js';
 import { DeliverySchema, StartDeliverySchema } from './endpoints/delivery/delivery.js';
+import { UpdateTopicSchema } from './endpoints/update-topic/update-topic.js';
 import { PreferencesSchema } from './endpoints/preferences/preferences.js';
-import { ErrorSchema, LessonResponseSchema, LessonSchema } from './schemas.js';
+import { ErrorSchema, LessonResponseSchema, LessonSchema, TopicMapSchema } from './schemas.js';
 
 const json = <T extends z.ZodType>(schema: T, description: string) => ({
   content: { 'application/json': { schema } },
@@ -105,4 +106,29 @@ export const turnOffDeliveryRoute = createRoute({
   method: 'delete',
   path: '/learning-harness/delivery',
   responses: { 204: { description: 'Daily lessons are off' }, ...unauthorized },
+});
+
+export const getTopicMapRoute = createRoute({
+  ...shared,
+  method: 'get',
+  path: '/learning-harness/map',
+  responses: {
+    200: json(TopicMapSchema, 'The topic map, empty until the first lesson is written'),
+    ...unauthorized,
+  },
+});
+
+export const updateTopicRoute = createRoute({
+  ...shared,
+  method: 'patch',
+  path: '/learning-harness/map/topics/{id}',
+  request: {
+    params: z.object({ id: z.string() }),
+    body: { content: { 'application/json': { schema: UpdateTopicSchema } }, required: true },
+  },
+  responses: {
+    200: json(TopicMapSchema, 'The updated topic map'),
+    404: json(ErrorSchema, 'Topic not found'),
+    ...unauthorized,
+  },
 });

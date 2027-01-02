@@ -3,8 +3,9 @@ import { createTestApp } from '@test/utils/app.js';
 import { createMockEmailClient } from '@test/mocks/email.js';
 import { createMockContext } from '@test/utils/mock-context.js';
 import { signJwt } from '@core/utils/jwt.js';
-import { lessonDelivery, lessons } from '@core/database/schema/index.js';
+import { lessonDelivery, lessons, topics } from '@core/database/schema/index.js';
 import type { ContextWithUserId } from '@core/types/context.js';
+import { saveMapChange } from './queries/topics.js';
 import { findDelivery, startDelivery } from './queries/delivery.js';
 import { createLesson } from './endpoints/create-lesson/create-lesson.js';
 import { getLessonHistory } from './endpoints/get-lesson-history/get-lesson-history.js';
@@ -37,14 +38,16 @@ const response = {
 describe('LearningHarness', () => {
   test.afterEach(async ({ dbClient }) => {
     await dbClient.db.delete(lessons);
+    await dbClient.db.delete(topics);
     await dbClient.db.delete(lessonDelivery);
   });
 
-  test('takes a lesson from creation to quiz to feedback', async ({ dbClient }) => {
+  test('takes a lesson from creation to quiz to feedback', async ({ dbClient, queueClient }) => {
     const c = (userId = 'test-learner') =>
       createMockContext<ContextWithUserId>({
         userId,
         databaseClient: dbClient,
+        queueClient,
         emailClient: createMockEmailClient(),
       });
 
@@ -72,8 +75,8 @@ describe('LearningHarness', () => {
     expect((await getLessonHistory(c('someone-else'), { limit: 10 })).lessons).toEqual([]);
   });
 
-  test('serves the website endpoints to the owner only', async ({ dbClient }) => {
-    const app = await createTestApp({ databaseClient: dbClient });
+  test('serves the website endpoints to the owner only', async ({ dbClient, queueClient }) => {
+    const app = await createTestApp({ databaseClient: dbClient, queueClient });
     const c = createMockContext<ContextWithUserId>({
       userId: 'test-learner',
       databaseClient: dbClient,
@@ -111,6 +114,50 @@ describe('LearningHarness', () => {
     expect((await call('test-learner', 'PUT', '/preferences', preferences)).status).toBe(200);
     expect(await getPreferences('test-learner')).toEqual(preferences);
     expect(await getPreferences('someone-else')).toMatchObject({ topics: '' });
+  });
+
+  test('serves the topic map and takes requests for a topic', async ({ dbClient, queueClient }) => {
+    const { db } = dbClient;
+    const app = await createTestApp({ databaseClient: dbClient, queueClient });
+    const call = async (userId: string, method: string, path = '', body?: unknown) =>
+      app.request(`/learning-harness/map${path}`, {
+        method,
+        headers: {
+          Authorization: `Bearer ${await signJwt(userId)}`,
+          'Content-Type': 'application/json',
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    const update = (userId: string, body: unknown) => call(userId, 'PATCH', '/topics/loops', body);
+    const { channel, lessonQueue } = queueClient;
+    await channel.purgeQueue(lessonQueue);
+
+    expect((await app.request('/learning-harness/map')).status).toBe(401);
+    await saveMapChange(db, 'learner', {
+      topics: ['loops', 'delays'].map((id) => ({ id, name: id, summary: id, area: 'Systems' })),
+      addLinks: [{ from: 'loops', to: 'delays' }],
+      removeLinks: [],
+      reason: '',
+    });
+    expect(await (await call('learner', 'GET')).json()).toMatchObject({
+      topics: [
+        { id: 'loops', status: 'new', ready: true, evidence: [] },
+        { id: 'delays', status: 'new', ready: false },
+      ],
+      links: [{ from: 'loops', to: 'delays' }],
+    });
+    expect(await (await call('someone-else', 'GET')).json()).toEqual({ topics: [], links: [] });
+    expect((await update('someone-else', { lessonRequested: true })).status).toBe(404);
+
+    const requested = await update('learner', { lessonRequested: true });
+    expect(await requested.json()).toMatchObject({ topics: [{ lessonRequested: true }, {}] });
+    expect(await channel.get(lessonQueue, { noAck: true })).toBe(false);
+
+    for (let i = 0; i < 2; i++) {
+      const quizzed = await update('learner', { quizRequested: true });
+      expect(await quizzed.json()).toMatchObject({ topics: [{ quizRequested: true }, {}] });
+    }
+    expect((await channel.checkQueue(lessonQueue)).messageCount).toBe(1);
   });
 
   test('exposes the tools over MCP', async ({ dbClient }) => {

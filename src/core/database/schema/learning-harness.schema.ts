@@ -2,26 +2,75 @@ import { sql } from 'drizzle-orm';
 import {
   boolean,
   check,
+  foreignKey,
   index,
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uuid,
 } from 'drizzle-orm/pg-core';
 import type {
+  AnswerResult,
   LessonAnswer,
   LessonBlock,
   LessonFeedback,
   LessonQuestion,
+  MapChange,
 } from '@core/types/lesson.js';
+
+export const topics = pgTable(
+  'topics',
+  {
+    userId: text('user_id').notNull(),
+    id: text('id').notNull(),
+    name: text('name').notNull(),
+    summary: text('summary').notNull(),
+    area: text('area').notNull(),
+    // Set when the learner asks for this topic, until a lesson or quiz on it is written
+    lessonRequested: boolean('lesson_requested').notNull().default(false),
+    quizRequested: boolean('quiz_requested').notNull().default(false),
+    createdUtc: timestamp('created_utc', { mode: 'date', withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({ pk: primaryKey({ columns: [table.userId, table.id] }) })
+);
+
+// "to" builds on "from"
+export const topicLinks = pgTable(
+  'topic_links',
+  {
+    userId: text('user_id').notNull(),
+    from: text('from_topic_id').notNull(),
+    to: text('to_topic_id').notNull(),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.userId, table.from, table.to] }),
+    fromFk: foreignKey({
+      name: 'topic_links_from_fk',
+      columns: [table.userId, table.from],
+      foreignColumns: [topics.userId, topics.id],
+    }).onDelete('cascade'),
+    toFk: foreignKey({
+      name: 'topic_links_to_fk',
+      columns: [table.userId, table.to],
+      foreignColumns: [topics.userId, topics.id],
+    }).onDelete('cascade'),
+  })
+);
 
 export const lessons = pgTable(
   'lessons',
   {
     id: uuid('id').primaryKey().defaultRandom(),
     userId: text('user_id').notNull(),
+    // A quiz has no body and is never emailed
+    kind: text('kind').$type<'lesson' | 'quiz'>().notNull().default('lesson'),
+    // Unset on lessons from before the topic map, or written over MCP
+    topicId: text('topic_id'),
     title: text('title').notNull(),
     body: jsonb('body').$type<LessonBlock[]>().notNull(),
     questions: jsonb('questions').$type<LessonQuestion[]>().notNull(),
@@ -29,6 +78,7 @@ export const lessons = pgTable(
     decision: text('decision').notNull(),
     // Model and prompt version that wrote the lesson, unset when written over MCP
     writtenBy: text('written_by'),
+    mapChange: jsonb('map_change').$type<MapChange>(),
     createdUtc: timestamp('created_utc', { mode: 'date', withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -36,6 +86,11 @@ export const lessons = pgTable(
   },
   (table) => ({
     userCreatedIdx: index('lessons_user_id_created_utc_idx').on(table.userId, table.createdUtc),
+    topicFk: foreignKey({
+      name: 'lessons_topic_fk',
+      columns: [table.userId, table.topicId],
+      foreignColumns: [topics.userId, topics.id],
+    }),
   })
 );
 
@@ -51,6 +106,31 @@ export const lessonResponses = pgTable('lesson_responses', {
     .defaultNow(),
   feedback: jsonb('feedback').$type<LessonFeedback>(),
 });
+
+// What each quiz answer showed about a topic. A topic's status is worked out from these.
+export const topicEvidence = pgTable(
+  'topic_evidence',
+  {
+    lessonId: uuid('lesson_id')
+      .notNull()
+      .references(() => lessons.id, { onDelete: 'cascade' }),
+    questionId: text('question_id').notNull(),
+    userId: text('user_id').notNull(),
+    topicId: text('topic_id').notNull(),
+    result: text('result').$type<AnswerResult>().notNull(),
+    // 0 to 100
+    confidence: integer('confidence').notNull(),
+    note: text('note').notNull(),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.lessonId, table.questionId, table.topicId] }),
+    topicFk: foreignKey({
+      name: 'topic_evidence_topic_fk',
+      columns: [table.userId, table.topicId],
+      foreignColumns: [topics.userId, topics.id],
+    }).onDelete('cascade'),
+  })
+);
 
 export const learnerPreferences = pgTable('learner_preferences', {
   userId: text('user_id').primaryKey(),
