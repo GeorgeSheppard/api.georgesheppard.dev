@@ -16,7 +16,7 @@ export async function findPreferences(db: Db, userId: string): Promise<Preferenc
 export async function upsertPreferences(
   db: Db,
   userId: string,
-  preferences: Omit<PreferencesRow, 'userId' | 'updatedUtc'>
+  preferences: Omit<typeof learnerPreferences.$inferInsert, 'userId' | 'updatedUtc'>
 ): Promise<void> {
   await db
     .insert(learnerPreferences)

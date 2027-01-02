@@ -109,6 +109,7 @@ describe('toTopicMap', () => {
       id: 'u1',
       userId: 'learner',
       name: 'Loops at work',
+      area: null,
       outcome: 'Spot them',
       task: 'Draw one',
       createdUtc: new Date(),
@@ -127,7 +128,7 @@ describe('toTopicMap', () => {
         { from: 'delays', to: 'leverage' },
         { from: 'stocks', to: 'limits' },
       ],
-      unit,
+      units: [unit],
       evidence: [
         answer('a', 'right', 90),
         answer('b', 'right', 90, 'stocks'),
@@ -140,7 +141,7 @@ describe('toTopicMap', () => {
         { id: 'z2', kind: 'quiz', topicId: 'loops', answered: true },
       ],
     };
-    const { topics, unit: shown } = toTopicMap(map);
+    const { topics, units } = toTopicMap(map);
     expect(topics).toMatchObject([
       { id: 'loops', status: 'solid', open: true, openQuizId: undefined },
       { id: 'delays', status: 'learning', open: true, reviewDueUtc: undefined },
@@ -148,12 +149,16 @@ describe('toTopicMap', () => {
       { id: 'stocks', status: 'learning', reviewDueUtc: '2027-01-13T10:00:00.000Z' },
       { id: 'limits', status: 'new', open: true, openQuizId: 'z1' },
     ]);
-    expect(shown).toEqual({
-      name: 'Loops at work',
-      outcome: 'Spot them',
-      task: 'Draw one',
-      topicIds: ['loops', 'delays'],
-    });
+    expect(units).toEqual([
+      {
+        id: 'u1',
+        name: 'Loops at work',
+        area: 'Systems',
+        outcome: 'Spot them',
+        task: 'Draw one',
+        topicIds: ['loops', 'delays'],
+      },
+    ]);
   });
 });
 

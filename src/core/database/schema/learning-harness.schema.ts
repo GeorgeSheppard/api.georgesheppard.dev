@@ -20,13 +20,16 @@ import type {
   LessonPurpose,
   LessonQuestion,
   MapChange,
+  Subject,
 } from '@core/types/lesson.js';
 
-// Topics that lead to one real task. At most one unit per learner is unfinished.
+// Topics that lead to one real task. Each subject has at most one unfinished unit.
 export const units = pgTable('units', {
   id: uuid('id').primaryKey().defaultRandom(),
   userId: text('user_id').notNull(),
   name: text('name').notNull(),
+  // The subject, unset on units from before each subject had its own
+  area: text('area'),
   outcome: text('outcome').notNull(),
   task: text('task').notNull(),
   createdUtc: timestamp('created_utc', { mode: 'date', withTimezone: true }).notNull().defaultNow(),
@@ -153,6 +156,8 @@ export const learnerPreferences = pgTable('learner_preferences', {
   topics: text('topics').notNull(),
   avoid: text('avoid').notNull(),
   minutesPerLesson: integer('minutes_per_lesson').notNull(),
+  // How often each area of the map is taught
+  subjects: jsonb('subjects').$type<Subject[]>().notNull().default([]),
   updatedUtc: timestamp('updated_utc', { mode: 'date', withTimezone: true }).notNull().defaultNow(),
 });
 

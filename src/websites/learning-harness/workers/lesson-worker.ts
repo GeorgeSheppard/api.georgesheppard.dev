@@ -52,6 +52,7 @@ import { deliverLesson } from '../utils/deliver-lesson.js';
 import { latestLessonTime } from '../utils/schedule.js';
 import { isLearned, planLesson } from '../utils/lesson-plan.js';
 import { toLesson } from '../utils/lesson.js';
+import { listSubjects } from '../utils/subjects.js';
 import { cleanMapChange, toTopicMap } from '../utils/topic-map.js';
 
 const HISTORY_LENGTH = 20;
@@ -63,8 +64,8 @@ type Db = DatabaseClient['db'];
 export type LessonJobOutcome = 'delivered' | 'turned-off' | 'already-sent' | 'waiting-for-answers';
 
 /**
- * Runs daily, and whenever the learner submits answers or asks for a lesson or quiz. Each step saves its
- * result, so a retry carries on from the step that failed.
+ * Runs daily, and whenever the learner submits answers or asks for a lesson or quiz. Each step saves
+ * its result, so a retry carries on from the step that failed.
  */
 export async function processLessonJob(
   { db }: DatabaseClient,
@@ -102,16 +103,26 @@ export async function processLessonJob(
     return finish('waiting-for-answers');
   }
 
-  if (!map.unit) {
-    await startUnit(db, generator, userId, preferences, map, history);
+  const subjects = listSubjects(
+    preferences.subjects,
+    map.topics.map(({ area }) => area)
+  );
+  const makePlan = () =>
+    planLesson(
+      toTopicMap(map),
+      subjects,
+      sent.map(({ lesson }) => lesson),
+      now
+    );
+  let plan = makePlan();
+  const { subject } = plan;
+  if (subject && !toTopicMap(map).units.some(({ area }) => area === subject)) {
+    const active = subjects.filter(({ frequency }) => frequency !== 'paused').length;
+    await startUnit(db, generator, userId, preferences, map, history, subject, active > 1);
     map = await findStoredMap(db, userId);
+    plan = makePlan();
   }
   const topicMap = toTopicMap(map);
-  const plan = planLesson(
-    topicMap,
-    sent.map(({ lesson }) => lesson),
-    now
-  );
 
   const { lesson, mapChange } = await generator.generate({
     model: LESSON_MODEL,
@@ -143,7 +154,7 @@ export async function processLessonJob(
   });
   await setExtraLessonRequested(db, userId, false);
   if (topicId) await setLessonRequested(db, userId, topicId, false);
-  if (plan.finishesUnit && map.unit) await finishUnit(db, map.unit.id);
+  if (plan.finishesUnitId) await finishUnit(db, plan.finishesUnitId);
   return finish('delivered');
 }
 
@@ -213,13 +224,17 @@ async function startUnit(
   userId: string,
   preferences: Preferences,
   stored: StoredMap,
-  history: LessonWithResponse[]
+  history: LessonWithResponse[],
+  subject: string,
+  isShort: boolean
 ): Promise<void> {
   const topicMap = toTopicMap(stored);
   const { unit, mapChange } = await generator.generate({
     model: LESSON_MODEL,
     system: UNIT_PROMPT,
     prompt: buildUnitPrompt(
+      subject,
+      isShort,
       preferences,
       topicMap,
       await findFinishedUnits(db, userId),
@@ -227,13 +242,20 @@ async function startUnit(
     ),
     schema: UnitPlanSchema,
   });
-  const change = cleanMapChange(stored, mapChange);
-  const toLearn = [...topicMap.topics.filter((topic) => !isLearned(topic)), ...change.topics];
+  const change = cleanMapChange(stored, {
+    ...mapChange,
+    topics: mapChange.topics.map((topic) => ({ ...topic, area: subject })),
+  });
+  const taken = topicMap.units.flatMap(({ topicIds }) => topicIds);
+  const toLearn = [
+    ...topicMap.topics.filter((topic) => !isLearned(topic) && !taken.includes(topic.id)),
+    ...change.topics,
+  ];
   const topicIds = unit.topicIds.filter((topicId) => toLearn.some(({ id }) => id === topicId));
 
   await db.transaction(async (tx) => {
     await saveMapChange(tx, userId, change);
-    if (topicIds.length) await insertUnit(tx, userId, { ...unit, topicIds });
+    if (topicIds.length) await insertUnit(tx, userId, { ...unit, area: subject, topicIds });
     else logger.warn(`Unit planned without anything left to learn: ${unit.name}`);
   });
 }

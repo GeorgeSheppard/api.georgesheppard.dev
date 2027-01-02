@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Subject } from '@core/types/lesson.js';
 import type { Topic, TopicMap } from '../schemas.js';
 import { EarlierLesson, planLesson } from './lesson-plan.js';
 
@@ -18,27 +19,43 @@ const topic = (id: string, more: Partial<Topic> = {}): Topic => ({
 });
 const learned = (id: string, due: string) =>
   topic(id, { status: 'ready', reviewDueUtc: `${due}T20:00:00.000Z` });
+const unitOf = (area: string, topicIds: string[]) => ({
+  id: `${area} unit`,
+  name: 'Unit',
+  area,
+  outcome: 'Do it',
+  task: 'Make it',
+  topicIds,
+});
 const mapOf = (topics: Topic[], unitTopics?: string[]): TopicMap => ({
   topics,
   links: [],
-  unit: unitTopics && { name: 'Unit', outcome: 'Do it', task: 'Make it', topicIds: unitTopics },
+  units: unitTopics ? [unitOf('Systems', unitTopics)] : [],
 });
 
 const daysAgo = (days: number) => new Date(now.getTime() - days * 86_400_000);
 const after = (...purposes: EarlierLesson['purpose'][]) =>
-  purposes.map((purpose, index) => ({ purpose, createdUtc: daysAgo(index + 1) }));
+  purposes.map((purpose, index) => ({
+    purpose,
+    topicId: null,
+    createdUtc: daysAgo(index + 1),
+  }));
+
+const often: Subject = { name: 'Systems', frequency: 'often' };
+const plan = (map: TopicMap, earlier: EarlierLesson[], on = now) =>
+  planLesson(map, [often], earlier, on);
 
 describe('planLesson', () => {
   const ahead = [topic('next'), topic('closed', { open: false }), topic('elsewhere')];
 
   it('teaches from the unit first, then from the rest of the map', () => {
-    expect(planLesson(mapOf(ahead, ['next', 'closed']), [], now)).toEqual({
+    expect(plan(mapOf(ahead, ['next', 'closed']), [], now)).toEqual({
       purpose: 'new-topic',
       topicIds: ['next'],
       reviewTopicIds: [],
-      finishesUnit: false,
+      subject: 'Systems',
     });
-    expect(planLesson(mapOf(ahead, ['closed']), after('new-topic'), now).topicIds).toEqual([
+    expect(plan(mapOf(ahead, ['closed']), after('new-topic'), now).topicIds).toEqual([
       'next',
       'elsewhere',
     ]);
@@ -48,8 +65,8 @@ describe('planLesson', () => {
     const map = mapOf([...ahead, learned('a', '2027-01-25'), learned('b', '2027-01-24')]);
     const earlier: EarlierLesson[] = [];
     for (let day = 14; day > 0; day--) {
-      const { purpose } = planLesson(map, earlier, daysAgo(day));
-      earlier.unshift({ purpose, createdUtc: daysAgo(day) });
+      const { purpose } = plan(map, earlier, daysAgo(day));
+      earlier.unshift({ purpose, topicId: null, createdUtc: daysAgo(day) });
     }
     const week = ['new-topic', 'review', 'new-topic', 'review', 'new-topic', 'review', 'apply'];
     expect(earlier.map(({ purpose }) => purpose).reverse()).toEqual([...week, ...week]);
@@ -58,10 +75,10 @@ describe('planLesson', () => {
   it('fills extra lessons with reviews once the week has three new topics', () => {
     const map = mapOf([...ahead, learned('a', '2027-01-25')]);
     const earlier = after('review', 'new-topic', 'review', 'new-topic', 'new-topic', 'review');
-    expect(planLesson(map, earlier, now).purpose).toBe('review');
-    expect(planLesson(map, earlier.slice(0, 4), now).purpose).toBe('new-topic');
+    expect(plan(map, earlier, now).purpose).toBe('review');
+    expect(plan(map, earlier.slice(0, 4), now).purpose).toBe('new-topic');
     const lastWeek = earlier.map((lesson) => ({ ...lesson, createdUtc: daysAgo(7) }));
-    expect(planLesson(map, lastWeek, now).purpose).toBe('new-topic');
+    expect(plan(map, lastWeek, now).purpose).toBe('new-topic');
   });
 
   it('reviews what is due today, most overdue first, or looks back when nothing is', () => {
@@ -72,11 +89,11 @@ describe('planLesson', () => {
       learned('much-later', '2027-03-01'),
       learned('yesterday', '2027-01-19'),
     ];
-    expect(planLesson(mapOf(topics), after(null), now)).toMatchObject({
+    expect(plan(mapOf(topics), after(null), now)).toMatchObject({
       purpose: 'review',
       reviewTopicIds: ['overdue', 'yesterday', 'today'],
     });
-    expect(planLesson(mapOf([topics[0], topics[3]]), after(null), now)).toMatchObject({
+    expect(plan(mapOf([topics[0], topics[3]]), after(null), now)).toMatchObject({
       purpose: 'review',
       reviewTopicIds: ['later', 'much-later'],
     });
@@ -84,11 +101,11 @@ describe('planLesson', () => {
 
   it('puts reviews before new topics when they fall behind', () => {
     const due = ['a', 'b', 'c', 'd', 'e'].map((id) => learned(id, '2027-01-10'));
-    expect(planLesson(mapOf([...ahead, ...due]), after('review'), now)).toMatchObject({
+    expect(plan(mapOf([...ahead, ...due]), after('review'), now)).toMatchObject({
       purpose: 'review',
       reviewTopicIds: ['a', 'b', 'c', 'd'],
     });
-    expect(planLesson(mapOf([...ahead, ...due.slice(1)]), after('review'), now)).toMatchObject({
+    expect(plan(mapOf([...ahead, ...due.slice(1)]), after('review'), now)).toMatchObject({
       purpose: 'new-topic',
       reviewTopicIds: ['b', 'c'],
     });
@@ -99,11 +116,11 @@ describe('planLesson', () => {
       [...ahead, learned('a', '2027-01-25'), learned('b', '2027-01-25')],
       ['a', 'b']
     );
-    expect(planLesson(map, after('new-topic'), now)).toEqual({
+    expect(plan(map, after('new-topic'), now)).toEqual({
       purpose: 'apply',
       topicIds: ['a', 'b'],
       reviewTopicIds: [],
-      finishesUnit: true,
+      finishesUnitId: 'Systems unit',
     });
   });
 
@@ -112,10 +129,48 @@ describe('planLesson', () => {
       learned('a', '2027-01-01'),
       topic('asked', { lessonRequested: true, open: false }),
     ]);
-    expect(planLesson(map, after('new-topic'), now)).toMatchObject({
+    expect(plan(map, after('new-topic'), now)).toMatchObject({
       purpose: 'new-topic',
       topicIds: ['asked'],
       reviewTopicIds: ['a'],
     });
+  });
+
+  it('shares new topics out between subjects, and leaves paused ones alone', () => {
+    const areas = { a: 'Agents', b: 'Product', c: 'Maths', d: 'Chess' };
+    const map: TopicMap = {
+      ...mapOf(Object.entries(areas).map(([id, area]) => topic(id, { area }))),
+      units: [unitOf('Agents', ['a'])],
+    };
+    const subjects: Subject[] = [
+      { name: 'Agents', frequency: 'often' },
+      { name: 'Product', frequency: 'sometimes' },
+      { name: 'Maths', frequency: 'rarely' },
+      { name: 'Chess', frequency: 'paused' },
+    ];
+    const earlier: EarlierLesson[] = [];
+    for (let day = 24; day > 0; day -= 2) {
+      const { subject, topicIds } = planLesson(map, subjects, earlier, daysAgo(day));
+      expect(topicIds).toHaveLength(1);
+      expect(map.topics.find(({ id }) => id === topicIds[0])?.area).toBe(subject);
+      earlier.unshift({ purpose: 'new-topic', topicId: topicIds[0], createdUtc: daysAgo(day) });
+    }
+    const times = (id: string) => earlier.filter(({ topicId }) => topicId === id).length;
+    expect([times('a'), times('b'), times('c'), times('d')]).toEqual([6, 4, 2, 0]);
+  });
+
+  it('picks a subject with no topics yet, so that a unit is planned for it', () => {
+    const subjects: Subject[] = [often, { name: 'Chess', frequency: 'often' }];
+    const earlier = [{ purpose: 'new-topic' as const, topicId: 'next', createdUtc: daysAgo(2) }];
+    expect(planLesson(mapOf(ahead, ['next']), subjects, earlier, now)).toMatchObject({
+      subject: 'Chess',
+      topicIds: [],
+    });
+  });
+
+  it('only reviews when every subject is paused', () => {
+    const subjects: Subject[] = [{ ...often, frequency: 'paused' }];
+    const map = mapOf([...ahead, learned('a', '2027-03-01')]);
+    expect(planLesson(map, subjects, after('review'), now).purpose).toBe('review');
   });
 });

@@ -61,7 +61,7 @@ export function progressOf(evidence: Evidence[]): Progress {
   return progress;
 }
 
-export function toTopicMap({ topics, links, evidence, written, unit }: StoredMap): TopicMap {
+export function toTopicMap({ topics, links, evidence, written, units }: StoredMap): TopicMap {
   const evidenceOn = (topicId: string) => evidence.filter((entry) => entry.topicId === topicId);
   const progress = new Map(topics.map(({ id }) => [id, progressOf(evidenceOn(id))]));
 
@@ -74,12 +74,11 @@ export function toTopicMap({ topics, links, evidence, written, unit }: StoredMap
 
   return {
     links,
-    unit: unit && {
-      name: unit.name,
-      outcome: unit.outcome,
-      task: unit.task,
-      topicIds: topics.filter(({ unitId }) => unitId === unit.id).map(({ id }) => id),
-    },
+    units: units.map(({ id, name, area, outcome, task }) => {
+      const inUnit = topics.filter(({ unitId }) => unitId === id);
+      const topicIds = inUnit.map((topic) => topic.id);
+      return { id, name, area: area ?? inUnit[0]?.area ?? '', outcome, task, topicIds };
+    }),
     topics: topics.map(
       ({ id, name, summary, area, lessonRequested, quizRequested }): Topic => ({
         id,

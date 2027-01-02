@@ -6,6 +6,7 @@ import { createMockEmailClient } from '@test/mocks/email.js';
 import { signJwt } from '@core/utils/jwt.js';
 import type { DatabaseClient } from '@core/database/client.js';
 import {
+  learnerPreferences,
   lessonDelivery,
   lessonResponses,
   lessons,
@@ -27,6 +28,7 @@ import {
 } from '../agent/prompt.js';
 import { setExtraLessonRequested, startDelivery, stopDelivery } from '../queries/delivery.js';
 import { findLessonHistory, insertLesson, insertLessonResponse } from '../queries/lessons.js';
+import { upsertPreferences } from '../queries/preferences.js';
 import { findStoredMap, requestQuiz, setLessonRequested } from '../queries/topics.js';
 import { toTopicMap } from '../utils/topic-map.js';
 import { processLessonJob } from './lesson-worker.js';
@@ -168,7 +170,7 @@ describe('processLessonJob', () => {
             { id: 'base-rates', status: 'ready' },
             { id: 'selection', status: 'new', open: true },
           ],
-          unit: { task: 'Judge one from your work', topicIds: ['selection'] },
+          units: [],
         },
         lessons: [{ id: unmarked, response: { answers } }, { id: marked }],
       },
@@ -212,7 +214,7 @@ describe('processLessonJob', () => {
     const first = tutor({ unit: { unit, mapChange: noChange } });
     await run(first);
     expect(first.promptsFor(NEXT_LESSON_PROMPT)).toMatchObject([
-      { plan: { purpose: 'new-topic', topicIds: ['base-rates'], finishesUnit: false } },
+      { plan: { purpose: 'new-topic', topicIds: ['base-rates'], subject: 'Evidence' } },
     ]);
 
     const [{ lesson: taught }] = await findLessonHistory(db, userId, 1);
@@ -221,16 +223,49 @@ describe('processLessonJob', () => {
     await run(second);
     expect(second.promptsFor(UNIT_PROMPT)).toEqual([]);
     expect(second.promptsFor(NEXT_LESSON_PROMPT)).toMatchObject([
-      { plan: { purpose: 'apply', topicIds: ['base-rates'], finishesUnit: true } },
+      { plan: { purpose: 'apply', topicIds: ['base-rates'], finishesUnitId: expect.any(String) } },
     ]);
-    expect((await findMap(dbClient)).unit).toBeUndefined();
+    expect((await findMap(dbClient)).units).toEqual([]);
 
     const third = tutor();
     await run(third);
     expect(third.promptsFor(UNIT_PROMPT)).toMatchObject([
       { finishedUnits: [{ name: unit.name, task: unit.task }] },
     ]);
-    expect((await findMap(dbClient)).unit?.topicIds).toEqual(['selection']);
+    expect((await findMap(dbClient)).units).toMatchObject([
+      { area: 'Evidence', topicIds: ['selection'] },
+    ]);
+  });
+
+  test('plans a unit for a subject the learner has added', async ({ dbClient }) => {
+    const { db } = dbClient;
+    await upsertPreferences(db, userId, {
+      topics: '',
+      avoid: '',
+      minutesPerLesson: 10,
+      subjects: [
+        { name: 'Evidence', frequency: 'rarely' },
+        { name: 'Chess', frequency: 'often' },
+      ],
+    });
+    const { generator, promptsFor } = tutor({
+      unit: {
+        unit: { ...unitPlan.unit, topicIds: ['forks'] },
+        mapChange: { ...noChange, topics: [topic('forks')] },
+      },
+    });
+    await processLessonJob(dbClient, createMockEmailClient(), generator);
+    await db.delete(learnerPreferences);
+
+    expect(promptsFor(UNIT_PROMPT)).toMatchObject([
+      { subject: 'Chess', size: 'three to five topics' },
+    ]);
+    expect(promptsFor(NEXT_LESSON_PROMPT)).toMatchObject([
+      { plan: { subject: 'Chess', topicIds: ['forks'] } },
+    ]);
+    const { topics: onMap, units } = await findMap(dbClient);
+    expect(onMap.find(({ id }) => id === 'forks')?.area).toBe('Chess');
+    expect(units).toMatchObject([{ area: 'Chess', topicIds: ['forks'] }]);
   });
 
   test('sends one lesson a day and waits after three unanswered', async ({ dbClient }) => {
