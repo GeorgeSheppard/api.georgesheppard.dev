@@ -1,0 +1,2 @@
+API_KEY=<fill in from env>
+30 6 * * * root curl -H "x-api-key: $API_KEY" http://api:5240/learning-harness/queue-lesson >> /var/log/cron.log 2>&1

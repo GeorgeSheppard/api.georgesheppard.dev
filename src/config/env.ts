@@ -74,6 +74,10 @@ const envSchema = z.object({
   // LearningHarness (optional — lessons are stored but not emailed while unset)
   LEARNING_HARNESS_USER_ID: z.string().optional(),
   LEARNING_HARNESS_EMAIL: z.string().email().optional(),
+  // From `claude setup-token`; lessons are not generated while unset
+  CLAUDE_CODE_OAUTH_TOKEN: z.string().optional(),
+  // Pinged after each successful run, so an expired token raises an alert
+  LEARNING_HARNESS_HEALTHCHECK_URL: z.string().url().optional(),
 
   // Cron monitoring (optional — ping disabled when unset)
   RECOMMENDATIONS_CRON_HEALTHCHECK_URL: z.string().url().optional(),

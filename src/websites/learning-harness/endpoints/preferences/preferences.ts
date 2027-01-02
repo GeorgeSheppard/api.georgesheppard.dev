@@ -10,7 +10,7 @@ export const PreferencesSchema = z.object({
 
 export type Preferences = z.infer<typeof PreferencesSchema>;
 
-const DEFAULT_PREFERENCES: Preferences = { topics: '', avoid: '', minutesPerLesson: 10 };
+export const DEFAULT_PREFERENCES: Preferences = { topics: '', avoid: '', minutesPerLesson: 10 };
 
 export async function getPreferences(c: ContextWithUserId): Promise<Preferences> {
   const stored = await findPreferences(c.get('databaseClient').db, c.get('userId'));

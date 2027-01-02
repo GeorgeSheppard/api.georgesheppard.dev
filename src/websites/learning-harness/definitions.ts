@@ -1,5 +1,6 @@
 import { createRoute } from '@hono/zod-openapi';
 import { z } from 'zod';
+import { authMiddleware } from '@core/middleware/auth.js';
 import { jwtAuthMiddleware } from '@core/middleware/jwt-auth.js';
 import { GetLessonHistoryResponseSchema } from './endpoints/get-lesson-history/get-lesson-history.js';
 import { PreferencesSchema } from './endpoints/preferences/preferences.js';
@@ -76,4 +77,20 @@ export const updatePreferencesRoute = createRoute({
     body: { content: { 'application/json': { schema: PreferencesSchema } }, required: true },
   },
   responses: { 200: json(PreferencesSchema, 'Updated preferences'), ...unauthorized },
+});
+
+export const queueLessonRoute = createRoute({
+  method: 'get',
+  path: '/learning-harness/queue-lesson',
+  tags: ['cron'],
+  security: [{ apiKey: [] }],
+  middleware: authMiddleware,
+  request: {
+    headers: z.object({ 'x-api-key': z.string().describe('API key for authentication') }),
+  },
+  responses: {
+    204: { description: 'Lesson queued' },
+    501: json(ErrorSchema, 'No learner is configured'),
+    ...unauthorized,
+  },
 });

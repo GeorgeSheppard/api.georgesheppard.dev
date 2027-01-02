@@ -18,6 +18,7 @@ import {
   SaveLessonFeedbackResponseSchema,
 } from './endpoints/save-lesson-feedback/save-lesson-feedback.js';
 import { registerQuizRoutes } from './endpoints/quiz/quiz-definition.js';
+import { queueLesson } from './endpoints/queue-lesson/queue-lesson.js';
 import { getLesson } from './endpoints/get-lesson/get-lesson.js';
 import { submitResponse } from './endpoints/submit-response/submit-response.js';
 import {
@@ -29,6 +30,7 @@ import {
   getLessonRoute,
   getPreferencesRoute,
   listLessonsRoute,
+  queueLessonRoute,
   submitResponseRoute,
   updatePreferencesRoute,
 } from './definitions.js';
@@ -66,6 +68,10 @@ export const tools = [
 
 export function registerRoutes(app: OpenAPIHono) {
   registerQuizRoutes(app);
+
+  app.openapi(queueLessonRoute, (c) =>
+    queueLesson(c) ? c.body(null, 204) : c.json({ error: 'No learner is configured' }, 501)
+  );
 
   app.openapi(listLessonsRoute, async (c) =>
     c.json(await getLessonHistory(c as ContextWithUserId, c.req.valid('query')), 200)
