@@ -31,11 +31,15 @@ describe('ClaudeCodeClient', () => {
       'echo',
       `const input = require('fs').readFileSync(0, 'utf8');
        const structured_output = { input, args: process.argv.slice(2), env: Object.keys(process.env) };
+       console.log(JSON.stringify({ type: 'system' }));
        console.log(JSON.stringify({ is_error: false, result: '', structured_output }));`
     );
-    const { input, args, env } = await client.generate(request);
+    const { input, args, env } = await client.generate({ ...request, images: ['cG5n'] });
 
-    expect(input).toBe('Hello');
+    expect(JSON.parse(input).message.content).toEqual([
+      { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'cG5n' } },
+      { type: 'text', text: 'Hello' },
+    ]);
     expect(args[args.indexOf('--model') + 1]).toBe('test-model');
     expect(JSON.parse(args[args.indexOf('--json-schema') + 1])).toMatchObject({ type: 'object' });
     expect(env).toContain('CLAUDE_CODE_OAUTH_TOKEN');

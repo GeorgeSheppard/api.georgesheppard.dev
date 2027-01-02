@@ -17,6 +17,8 @@ import type { Subject } from '@core/types/lesson.js';
 import type { StructuredPrompt } from '@core/utils/claude-code-client.js';
 import {
   CHECK_PROMPT,
+  DRAW_PROMPT,
+  LOOK_PROMPT,
   LessonCheck,
   Marking,
   MARKING_PROMPT,
@@ -115,6 +117,8 @@ function tutor(
     placement?: PlacementQuiz;
     replies?: Reply['replies'];
     checks?: LessonCheck[];
+    svgs?: string[];
+    looks?: string[][];
   } = {}
 ) {
   const replies = new Map<string, unknown>([
@@ -126,11 +130,15 @@ function tutor(
     [PLACEMENT_PROMPT, output.placement],
   ]);
   const checks = [...(output.checks ?? [])];
-  const generate = vi.fn(async ({ system }: StructuredPrompt<never>) =>
-    system === CHECK_PROMPT
-      ? (checks.shift() ?? { problems: [], sources: [] })
-      : replies.get(system)
-  );
+  const svgs = [...(output.svgs ?? [])];
+  const looks = [...(output.looks ?? [])];
+  const answer = (system: string) => {
+    if (system === CHECK_PROMPT) return checks.shift() ?? { problems: [], sources: [] };
+    if (system === DRAW_PROMPT) return { svg: svgs.shift(), caption: 'Common, then rare' };
+    if (system === LOOK_PROMPT) return { problems: looks.shift() ?? [] };
+    return replies.get(system);
+  };
+  const generate = vi.fn(async ({ system }: StructuredPrompt<never>) => answer(system));
   const promptsFor = (system: string) =>
     generate.mock.calls
       .filter(([request]) => request.system === system)
@@ -320,6 +328,61 @@ describe('processLessonJob', () => {
     expect(unfixed.promptsFor(NEXT_LESSON_PROMPT)).toHaveLength(2);
     expect(unfixed.check?.problems).toEqual(['Still wrong']);
     expect(unfixed.html).toContain('Still wrong');
+  });
+
+  test('draws a diagram, and redraws it until it looks right', async ({ dbClient }) => {
+    const { db } = dbClient;
+    const svg = '<svg viewBox="0 0 600 300"><circle cx="300" cy="150" r="90" /></svg>';
+    const next = {
+      ...nextLesson,
+      lesson: { ...nextLesson.lesson, diagram: { afterBlock: 0, shows: 'Two bars' } },
+    };
+    const run = async (output: Parameters<typeof tutor>[0]) => {
+      await db.delete(lessons);
+      const tutoring = tutor({ next, ...output });
+      const emailClient = createMockEmailClient();
+      expect(await processLessonJob(dbClient, emailClient, tutoring.generator)).toBe('delivered');
+      const [{ lesson }] = await findLessonHistory(db, userId, 1);
+      return { ...tutoring, lesson, email: vi.mocked(emailClient.sendHtmlEmail).mock.calls[0][0] };
+    };
+
+    const drawn = await run({ svgs: ['<svg', svg, svg], looks: [['A label is cut off']] });
+    expect(drawn.promptsFor(DRAW_PROMPT)).toMatchObject([
+      { shows: 'Two bars', follows: lesson.body[0].text },
+      { rejected: { problems: [expect.stringContaining('could not be drawn')] } },
+      { rejected: { problems: ['A label is cut off'] } },
+    ]);
+    const png = expect.stringMatching(/^iVBOR/);
+    expect(drawn.generate).toHaveBeenCalledWith(expect.objectContaining({ images: [png] }));
+    expect(drawn.lesson.body).toEqual([
+      lesson.body[0],
+      { type: 'diagram', text: 'Common, then rare', png },
+    ]);
+    expect(drawn.email.html).toContain('<img src="cid:diagram-1.png"');
+    expect(drawn.email.images).toMatchObject([{ filename: 'diagram-1.png' }]);
+
+    const lessonId = drawn.lesson.id;
+    await insertComment(db, { lessonId, kind: 'problem', blockIndex: 0, text: 'Wrong' });
+    const [comment] = (await findLesson(db, lessonId))!.comments;
+    const reply = (blockIndex: number) =>
+      tutor({
+        replies: [
+          { commentId: comment.id, reply: 'Yes', corrections: [{ blockIndex, text: 'Right' }] },
+        ],
+      });
+    const replying = reply(0);
+    await processLessonJob(dbClient, createMockEmailClient(), replying.generator);
+    expect(JSON.stringify(replying.promptsFor(REPLY_PROMPT))).not.toContain('iVBOR');
+    expect((await findLesson(db, lessonId))!.lesson.body).toEqual([
+      { type: 'p', text: 'Right' },
+      { type: 'diagram', text: 'Common, then rare', png },
+    ]);
+
+    const bad = [['Bad'], ['Bad'], ['Bad']];
+    const dropped = await run({ svgs: [svg, svg, svg, svg], looks: bad });
+    expect(dropped.promptsFor(DRAW_PROMPT)).toHaveLength(3);
+    expect(dropped.lesson.body).toEqual(lesson.body);
+    expect(dropped.email.images).toEqual([]);
   });
 
   test('ends a unit with its task, then plans the next', async ({ dbClient }) => {

@@ -34,6 +34,11 @@ export function toLesson({ lesson, response, comments }: LessonWithResponse): Le
   });
 }
 
+export const withoutPictures = (lesson: Lesson): Lesson => ({
+  ...lesson,
+  body: lesson.body.map((block) => ({ ...block, png: undefined })),
+});
+
 export function answersMatchQuestions(
   questions: LessonQuestion[],
   { answers }: LessonResponse,

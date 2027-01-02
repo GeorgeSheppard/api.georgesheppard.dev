@@ -40,6 +40,9 @@ RUN pnpm install --prod --frozen-lockfile
 # Claude Code writes the LearningHarness lessons, and needs bash
 RUN apk add --no-cache bash && npm install -g @anthropic-ai/claude-code@2.1.358
 
+# Fonts for the diagrams in lessons, the second for Chinese
+RUN apk add --no-cache font-dejavu font-wqy-zenhei
+
 # Copy compiled code from builder
 COPY --from=builder /app/dist ./dist
 

@@ -1,6 +1,9 @@
 export interface LessonBlock {
-  type: 'p' | 'h2' | 'li';
+  type: 'p' | 'h2' | 'li' | 'diagram';
+  /** The caption of a diagram */
   text: string;
+  /** A diagram's picture, in base64 */
+  png?: string;
 }
 
 export interface LessonQuestion {

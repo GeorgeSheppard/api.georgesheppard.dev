@@ -4066,12 +4066,17 @@
                                   "enum": [
                                     "p",
                                     "h2",
-                                    "li"
+                                    "li",
+                                    "diagram"
                                   ]
                                 },
                                 "text": {
                                   "type": "string",
-                                  "minLength": 1
+                                  "description": "The caption, for a diagram"
+                                },
+                                "png": {
+                                  "type": "string",
+                                  "description": "A diagram's picture, in base64. Left out of lists of lessons"
                                 }
                               },
                               "required": [
@@ -4536,12 +4541,17 @@
                             "enum": [
                               "p",
                               "h2",
-                              "li"
+                              "li",
+                              "diagram"
                             ]
                           },
                           "text": {
                             "type": "string",
-                            "minLength": 1
+                            "description": "The caption, for a diagram"
+                          },
+                          "png": {
+                            "type": "string",
+                            "description": "A diagram's picture, in base64. Left out of lists of lessons"
                           }
                         },
                         "required": [
@@ -5303,12 +5313,17 @@
                             "enum": [
                               "p",
                               "h2",
-                              "li"
+                              "li",
+                              "diagram"
                             ]
                           },
                           "text": {
                             "type": "string",
-                            "minLength": 1
+                            "description": "The caption, for a diagram"
+                          },
+                          "png": {
+                            "type": "string",
+                            "description": "A diagram's picture, in base64. Left out of lists of lessons"
                           }
                         },
                         "required": [

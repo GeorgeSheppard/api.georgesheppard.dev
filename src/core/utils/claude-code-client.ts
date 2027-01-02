@@ -17,6 +17,8 @@ export interface StructuredPrompt<T extends z.ZodType> {
   model: string;
   system: string;
   prompt: string;
+  /** PNG pictures to look at, in base64 */
+  images?: string[];
   schema: T;
 }
 
@@ -35,16 +37,34 @@ export class ClaudeCodeClient implements StructuredGenerator {
     model,
     system,
     prompt,
+    images = [],
     schema,
   }: StructuredPrompt<T>): Promise<z.infer<T>> {
     if (!this.token) throw new Error('CLAUDE_CODE_OAUTH_TOKEN is not set');
 
-    const stdout = await this.run(this.token, prompt, [
+    // The only input format that takes pictures
+    const message = {
+      type: 'user',
+      message: {
+        role: 'user',
+        content: [
+          ...images.map((data) => ({
+            type: 'image',
+            source: { type: 'base64', media_type: 'image/png', data },
+          })),
+          { type: 'text', text: prompt },
+        ],
+      },
+    };
+    const stdout = await this.run(this.token, `${JSON.stringify(message)}\n`, [
       '--print',
       '--model',
       model,
+      '--input-format',
+      'stream-json',
       '--output-format',
-      'json',
+      'stream-json',
+      '--verbose',
       '--json-schema',
       JSON.stringify(z.toJSONSchema(schema, { target: 'draft-7' })),
       '--system-prompt',
@@ -60,7 +80,7 @@ export class ClaudeCodeClient implements StructuredGenerator {
       '--disable-slash-commands',
     ]);
 
-    const result = ResultSchema.parse(JSON.parse(stdout));
+    const result = ResultSchema.parse(JSON.parse(stdout.trim().split('\n').at(-1)!));
     if (result.is_error) throw new Error(`Claude Code failed: ${result.result}`);
     logger.info(
       `Claude Code run: ${result.num_turns} turns, worth $${result.total_cost_usd?.toFixed(2)} at API prices`
