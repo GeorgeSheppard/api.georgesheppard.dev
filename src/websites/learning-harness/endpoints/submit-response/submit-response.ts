@@ -17,7 +17,7 @@ export async function submitResponse(
   const lesson = await getLesson(c, lessonId);
   if (!lesson) return { status: 404, body: { error: 'Lesson not found' } };
 
-  if (!answersMatchQuestions(lesson.questions, response, !!lesson.subject)) {
+  if (!answersMatchQuestions(lesson.questions, response, !!lesson.placementRound)) {
     return { status: 400, body: { error: 'Answers do not match the questions' } };
   }
 

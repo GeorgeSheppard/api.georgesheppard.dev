@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import type { Subject } from '@core/types/lesson.js';
 import type { Topic, TopicMap } from '../schemas.js';
 import { EarlierLesson, planLesson } from './lesson-plan.js';
 
@@ -9,7 +8,8 @@ const topic = (id: string, more: Partial<Topic> = {}): Topic => ({
   id,
   name: id,
   summary: id,
-  area: 'Systems',
+  subject: 'Systems',
+  area: 'Loops',
   status: 'new',
   open: true,
   lessonRequested: false,
@@ -19,10 +19,10 @@ const topic = (id: string, more: Partial<Topic> = {}): Topic => ({
 });
 const learned = (id: string, due: string) =>
   topic(id, { status: 'ready', reviewDueUtc: `${due}T20:00:00.000Z` });
-const unitOf = (area: string, topicIds: string[]) => ({
-  id: `${area} unit`,
+const unitOf = (topicIds: string[]) => ({
+  id: 'unit',
   name: 'Unit',
-  area,
+  subject: 'Systems',
   outcome: 'Do it',
   task: 'Make it',
   topicIds,
@@ -30,20 +30,18 @@ const unitOf = (area: string, topicIds: string[]) => ({
 const mapOf = (topics: Topic[], unitTopics?: string[]): TopicMap => ({
   topics,
   links: [],
-  units: unitTopics ? [unitOf('Systems', unitTopics)] : [],
+  units: unitTopics ? [unitOf(unitTopics)] : [],
 });
 
 const daysAgo = (days: number) => new Date(now.getTime() - days * 86_400_000);
 const after = (...purposes: EarlierLesson['purpose'][]) =>
   purposes.map((purpose, index) => ({
     purpose,
-    topicId: null,
     createdUtc: daysAgo(index + 1),
   }));
 
-const often: Subject = { name: 'Systems', frequency: 'often' };
-const plan = (map: TopicMap, earlier: EarlierLesson[], on = now) =>
-  planLesson(map, [often], earlier, on);
+const plan = (map: TopicMap, earlier: EarlierLesson[], on = now, lessonsPerWeek = 7) =>
+  planLesson(map, { name: 'Systems', lessonsPerWeek }, earlier, on);
 
 describe('planLesson', () => {
   const ahead = [topic('next'), topic('closed', { open: false }), topic('elsewhere')];
@@ -66,7 +64,7 @@ describe('planLesson', () => {
     const earlier: EarlierLesson[] = [];
     for (let day = 14; day > 0; day--) {
       const { purpose } = plan(map, earlier, daysAgo(day));
-      earlier.unshift({ purpose, topicId: null, createdUtc: daysAgo(day) });
+      earlier.unshift({ purpose, createdUtc: daysAgo(day) });
     }
     const week = ['new-topic', 'review', 'new-topic', 'review', 'new-topic', 'review', 'apply'];
     expect(earlier.map(({ purpose }) => purpose).reverse()).toEqual([...week, ...week]);
@@ -118,9 +116,10 @@ describe('planLesson', () => {
     );
     expect(plan(map, after('new-topic'), now)).toEqual({
       purpose: 'apply',
+      subject: 'Systems',
       topicIds: ['a', 'b'],
       reviewTopicIds: [],
-      finishesUnitId: 'Systems unit',
+      finishesUnitId: 'unit',
     });
   });
 
@@ -136,41 +135,14 @@ describe('planLesson', () => {
     });
   });
 
-  it('shares new topics out between subjects, and leaves paused ones alone', () => {
-    const areas = { a: 'Agents', b: 'Product', c: 'Maths', d: 'Chess' };
-    const map: TopicMap = {
-      ...mapOf(Object.entries(areas).map(([id, area]) => topic(id, { area }))),
-      units: [unitOf('Agents', ['a'])],
-    };
-    const subjects: Subject[] = [
-      { name: 'Agents', frequency: 'often' },
-      { name: 'Product', frequency: 'sometimes' },
-      { name: 'Maths', frequency: 'rarely' },
-      { name: 'Chess', frequency: 'paused' },
-    ];
-    const earlier: EarlierLesson[] = [];
-    for (let day = 24; day > 0; day -= 2) {
-      const { subject, topicIds } = planLesson(map, subjects, earlier, daysAgo(day));
-      expect(topicIds).toHaveLength(1);
-      expect(map.topics.find(({ id }) => id === topicIds[0])?.area).toBe(subject);
-      earlier.unshift({ purpose: 'new-topic', topicId: topicIds[0], createdUtc: daysAgo(day) });
-    }
-    const times = (id: string) => earlier.filter(({ topicId }) => topicId === id).length;
-    expect([times('a'), times('b'), times('c'), times('d')]).toEqual([6, 4, 2, 0]);
-  });
-
-  it('picks a subject with no topics yet, so that a unit is planned for it', () => {
-    const subjects: Subject[] = [often, { name: 'Chess', frequency: 'often' }];
-    const earlier = [{ purpose: 'new-topic' as const, topicId: 'next', createdUtc: daysAgo(2) }];
-    expect(planLesson(mapOf(ahead, ['next']), subjects, earlier, now)).toMatchObject({
-      subject: 'Chess',
-      topicIds: [],
-    });
-  });
-
-  it('only reviews when every subject is paused', () => {
-    const subjects: Subject[] = [{ ...often, frequency: 'paused' }];
+  it('alternates in a subject with one lesson a week', () => {
     const map = mapOf([...ahead, learned('a', '2027-03-01')]);
-    expect(planLesson(map, subjects, after('review'), now).purpose).toBe('review');
+    const weeksAgo = (purpose: EarlierLesson['purpose']) => [{ purpose, createdUtc: daysAgo(7) }];
+    expect(plan(map, weeksAgo('new-topic'), now, 1).purpose).toBe('review');
+    expect(plan(map, weeksAgo('review'), now, 1).purpose).toBe('new-topic');
+  });
+
+  it('leaves the topic open when the subject has none to teach', () => {
+    expect(plan(mapOf([]), [])).toMatchObject({ purpose: 'new-topic', topicIds: [] });
   });
 });

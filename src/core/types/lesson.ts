@@ -34,8 +34,7 @@ export type LessonPurpose = 'new-topic' | 'review' | 'apply';
 
 export interface Subject {
   name: string;
-  frequency: 'often' | 'sometimes' | 'rarely' | 'paused';
-  background?: string;
+  lessonsPerWeek: number;
 }
 
 export type AnswerResult = 'right' | 'partly' | 'wrong';
@@ -44,6 +43,8 @@ export interface NewTopic {
   id: string;
   name: string;
   summary: string;
+  subject: string;
+  /** The group inside the subject */
   area: string;
 }
 

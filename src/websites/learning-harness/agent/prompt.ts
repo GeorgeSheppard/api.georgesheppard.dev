@@ -13,11 +13,12 @@ import {
   UnitSchema,
 } from '../schemas.js';
 import type { LessonPlan } from '../utils/lesson-plan.js';
+import { inSubject } from '../utils/topic-map.js';
 
 export const LESSON_MODEL = 'claude-opus-5-6';
 
 // Bump when a prompt or its inputs change, so lessons can be compared across versions
-export const PROMPT_VERSION = 7;
+export const PROMPT_VERSION = 8;
 
 const NewTopicSchema = z.object({
   id: z
@@ -27,12 +28,11 @@ const NewTopicSchema = z.object({
     .describe('Short and permanent, such as "comparison-groups"'),
   name: z.string().min(1).max(40).describe('One to four plain words'),
   summary: z.string().min(1).max(200).describe('What the learner will understand, in one sentence'),
-  area: z.string().min(1).max(40).describe('The group it belongs to, shared by related topics'),
-});
-
-export const DraftMapSchema = z.object({
-  topics: z.array(NewTopicSchema).min(1).max(40),
-  links: z.array(TopicLinkSchema),
+  area: z
+    .string()
+    .min(1)
+    .max(40)
+    .describe('The group it belongs to inside the subject, shared by related topics'),
 });
 
 export const MarkingSchema = z.object({
@@ -62,7 +62,7 @@ const MapChangeSchema = z.object({
 });
 
 export const UnitPlanSchema = z.object({
-  unit: UnitSchema.omit({ id: true, area: true }).extend({
+  unit: UnitSchema.omit({ id: true, subject: true }).extend({
     topicIds: z.array(z.string()).min(1).max(8),
   }),
   mapChange: MapChangeSchema,
@@ -110,7 +110,6 @@ export const PlacementQuizSchema = CreateLessonRequestSchema.pick({
     .refine(...UNIQUE_IDS),
 });
 
-export type DraftMap = z.infer<typeof DraftMapSchema>;
 export type UnitPlan = z.infer<typeof UnitPlanSchema>;
 export type Marking = z.infer<typeof MarkingSchema>;
 export type NextLesson = z.infer<typeof NextLessonSchema>;
@@ -125,24 +124,12 @@ const PURPOSE = `The preferences say what they want to learn and why, in their o
 - To use it at work: each topic is something to do, decide or judge there. Bring in theory only where a decision depends on it, and say which one.
 - To pass an interview or exam: practise what it asks for, in its format, such as an open design question with trade-offs to defend.
 - To understand or enjoy it: follow the ideas.
-Their text may cover several subjects. Apply to each only the parts that fit it, and what a subject's "background" says to that subject alone.`;
+Their text may cover several subjects. Apply to each only the parts that fit it.`;
 
 const QUESTIONS = `- Ask questions that need the idea applied to a new situation, not recalled. Never reuse an example from the lesson or an earlier quiz.
 - Wrong options should be mistakes a thoughtful person would make. Do not give the answer away.
 - Put in "rightAnswer" the points an answer must contain to be right, decided now, before seeing any answer. The learner sees them after submitting, so write them as a short model answer.
 - Write plain text in plain, direct British English: no Markdown, HTML, tables, images or links.`;
-
-export const DRAFT_MAP_PROMPT = `${TUTOR} It holds their preferences and any lessons so far.
-
-Draft the map of topics that leads from what they know now to what they want to be able to do. ${MAP}
-
-${PURPOSE}
-
-- Include the topics the lessons so far have covered, and the route ahead.
-- When the preferences list "subjects", use their names exactly as the areas, with no others. Otherwise choose two to five areas.
-- Use 15 to 25 topics. Each should take one or two short lessons.
-- Link a topic only to what it truly cannot be understood without. Most topics need one or two links, and links may cross areas. Never make a loop.
-- Leave out what they want to avoid, and anything off the path to their goal.`;
 
 export const MARKING_PROMPT = `${TUTOR} It holds the map of topics and the quizzes to mark, with the learner's answers, the thinking behind them and their confidence in each from 0 to 100%.
 
@@ -159,7 +146,7 @@ Evidence:
 - Return one entry for each topic in a question's "topicIds". When it has none, name the topic that the answer says most about, or leave the question out if none fits. Use only topic ids from the map.
 - "right" means the reasoning holds, not only the chosen option. "partly" means the main idea is there with a real gap. "wrong" means the idea was missed or misused.
 - Judge against the question's "rightAnswer" when it has one. An answer that misses one of its points is "partly" at most. Accept other wording, and a different answer only when it is just as sound.
-- A quiz with a "subject" places the learner in it. Judge each topic in a question's "topicIds" on what the answer shows of that topic, so one answer can be right on one and wrong on another. Leave out a topic that the answer says nothing about.
+- A quiz with a "placementRound" finds the learner's level in its subject. Judge each topic in a question's "topicIds" on what the answer shows of that topic, so one answer can be right on one and wrong on another. Leave out a topic that the answer says nothing about.
 - An answer with "notKnown" gets no evidence. In its feedback, explain the idea in two or three sentences, without blame.
 - When they say they knew something once and have forgotten it, judge what they wrote as normal and say so in the note, so that lessons can refresh it.
 - Judge every quiz by the same standard, including one the learner asked for to show what they know. Do not soften a result.`;
@@ -173,8 +160,8 @@ ${PURPOSE}
 Plan their next unit in that subject: a few weeks that end in something real they make or decide.
 - Start from the outcome, something they want to be able to do. Then write the task that would prove it, such as a one-page plan for a real decision of their own. Then choose only the topics that the task needs.
 - The task must fit one lesson's quiz, answered in writing. It should use their real work or life where the preferences allow.
-- Choose as many topics as "size" says, from the subject's area, and from another only when the task cannot do without it. They should be topics that are "new" or "learning", with everything they build on either in the unit or already "ready" or "solid". Include any that answers have shown to be weak.
-- Use the map as it is where you can. Add topics or change links in mapChange only when the task needs it or the answers show that the map is wrong. Use the subject as the area of a new topic. Never make a loop.
+- Choose as many topics as "size" says, all from the subject. They should be topics that are "new" or "learning", with everything they build on either in the unit or already "ready" or "solid". Include any that answers have shown to be weak.
+- Use the map as it is where you can. Add topics or change links in mapChange only when the task needs it or the answers show that the map is wrong. Every new topic belongs to the subject: reuse its areas where one fits. Never make a loop.
 - "task" is one or two sentences, written to the learner.`;
 
 export const NEXT_LESSON_PROMPT = `${TUTOR} It holds the plan for today's lesson, their preferences, the map of topics with the current units, and their recent lessons, newest first, with their answers, the thinking behind them, their confidence in each from 0 to 100%, how hard it felt and what they asked for next.
@@ -183,10 +170,10 @@ ${MAP}
 
 ${PURPOSE}
 
-The plan has already fixed the kind of lesson. Follow it.
+The plan has already fixed the subject and the kind of lesson. Follow it.
 
 "new-topic":
-- Teach exactly one topic. Choose it from the plan's "topicIds", and put it in "topicId". If the list is empty, add one topic in the plan's "subject" that leads towards their goal in mapChange and teach that.
+- Teach exactly one topic. Choose it from the plan's "topicIds", and put it in "topicId". If the list is empty, add one topic that leads towards their goal in mapChange and teach that.
 - Prefer a topic that recent answers got wrong or partly right, then what they asked for in their last quiz, then the one that opens up most of the unit.
 - If the topic is not "open", cover what is missing on the way.
 - Three questions: one that applies the topic, one without options that asks them to explain their reasoning about it, and one on the first of "reviewTopicIds" that is not today's topic. If there is no such topic, ask only the first two.
@@ -203,7 +190,7 @@ The plan has already fixed the kind of lesson. Follow it.
 Every lesson:
 - Two "openingQuestions" to answer in their head before reading. One recalls an older topic, the other asks them to predict today's main point. Leave out the first if there is no older topic. Do not answer the recall question in the reading.
 - Match the help to the topic's status. For "new", work through a full example. For "learning", work through half of one and let them finish it. For "ready" or "solid", give only the problem.
-- A subject's "background" and the evidence notes say what they once knew. When a topic has gone rusty, write a refresher: start with a problem, remind them of the key idea and the usual mistakes, and skip the first explanation.
+- The evidence notes, and sometimes the preferences, say what they once knew. When a topic has gone rusty, write a refresher: start with a problem, remind them of the key idea and the usual mistakes, and skip the first explanation.
 - Start from a concrete situation, then explain the idea, then show where it breaks down.
 - When an earlier lesson suggested something to try, ask once what happened, as part of a question on that topic.
 - Reading and quiz together must fit the learner's minutes per lesson, at about 200 words a minute.
@@ -217,7 +204,7 @@ ${QUESTIONS}
 
 Changing the map:
 - Change it only when the answers or preferences show that it is wrong, such as a missing foundation or a new interest. Most days, change nothing.
-- A new topic's area is one of the learner's subjects, exactly as written. How often each comes up is already in the plan.`;
+- New topics belong to the plan's "subject". Reuse its areas where one fits.`;
 
 export const TOPIC_QUIZ_PROMPT = `${TUTOR} It holds one topic from their map, and the map around it. They say they know this topic already, so write a quiz that lets them show it. There is no lesson with it.
 
@@ -227,22 +214,26 @@ export const TOPIC_QUIZ_PROMPT = `${TUTOR} It holds one topic from their map, an
 - Give it a short title that names the topic. In "decision", say what each question tests.
 ${QUESTIONS}`;
 
-export const PLACEMENT_PROMPT = `${TUTOR} It holds a "subject" they want to learn, their preferences, where "background" says what they already know of it, the map of topics, and the questions of any earlier placement quiz in it.
+export const PLACEMENT_PROMPT = `${TUTOR} It holds a "subject" they want to learn, the "round", their preferences, the map of topics, and their earlier placement quizzes in it, newest first, with their answers.
 
 ${MAP}
 
 ${PURPOSE}
 
-Write a placement quiz that finds where in this subject their lessons should start. There is no lesson with it.
+Write a placement quiz that finds where in this subject their lessons should start. There is no lesson with it. They have not rated themselves, so work their level out from their answers. Anything the preferences say about what they know is a hint about where to look, never proof. Someone who learned it years ago may have kept the ideas and lost the methods.
 
-First make sure the map covers the subject:
-- It needs 12 to 20 topics that lead from a level they should find easy, judging by their background, to what they want to be able to do. Add the missing ones in mapChange, with the subject as their area. Each should take one or two short lessons.
-- Include only the foundations that the later topics rest on, even ones they probably know, so that the quiz can show it.
-- Link a topic only to what it truly cannot be understood without, including topics in other subjects. Never make a loop.
+Round 1 covers the subject broadly:
+- First make sure the map covers the subject. It needs 12 to 20 topics that lead from a beginner's first step to what they want to be able to do, in two to five areas. Add the missing ones in mapChange. Each should take one or two short lessons.
+- Include only the foundations that the later topics rest on, even ones they may know, so that the quiz can show it.
+- Link a topic only to what it truly cannot be understood without, including topics in other subjects. Most topics need one or two links. Never make a loop.
+- Then write 7 to 10 questions, easiest first, spread evenly from beginner to advanced and across the areas.
 
-Then write 8 to 15 questions:
-- Together they should test most of the subject's topics, easiest first. Spend most of them around the level the background suggests, with some clearly below and some clearly above it.
-- Treat the background as a guide to where to look, never as proof. Someone who learned it years ago may have kept the ideas and lost the methods, so test both.
+Round 2 follows up on their answers:
+- Write 5 to 10 questions around the point where their answers went from right to wrong. Leave out what they clearly know, and what is clearly out of reach.
+- Ask about topics the last quiz did not reach, and about answers that were partly right, guessed, or right without confidence.
+- Change the map only when the answers show that it starts too high, too low or misses something.
+
+Both rounds:
 - Set questions in the situations they want the subject for.
 - Prefer questions that need several topics at once. Name in "topicIds" every topic on the map that a right answer must show, and no others. They are judged one by one.
 - A "rightAnswer" covers each of those topics.
@@ -250,11 +241,8 @@ Then write 8 to 15 questions:
 - They can say "I don't know this yet" to any question, so never add that as an option.
 - Every question can be answered on a phone, without paper for most and without a calculator.
 - Do not teach or hint. Do not repeat a question from an earlier quiz.
-- Give it a short title that names the subject. In "decision", say what level you expect and what each part of the quiz tells you.
+- Give it a short title that names the subject. In "decision", say what each part of the quiz tells you.
 ${QUESTIONS}`;
-
-export const buildDraftMapPrompt = (preferences: Preferences, lessons: Lesson[]) =>
-  JSON.stringify({ preferences, lessons });
 
 export const buildMarkingPrompt = (
   map: { topics: Pick<Topic, 'id' | 'name' | 'summary' | 'area'>[] },
@@ -264,6 +252,19 @@ export const buildMarkingPrompt = (
     topics: map.topics.map(({ id, name, summary, area }) => ({ id, name, summary, area })),
     quizzes,
   });
+
+/** One subject in full, with only the names of what the learner is doing in the others. */
+const focusOn = (map: TopicMap, subject: string) => {
+  const focused = inSubject(map, subject);
+  const isInside = (topicId: string) => focused.topics.some(({ id }) => id === topicId);
+  return {
+    ...focused,
+    links: map.links.filter(({ to }) => isInside(to)),
+    topicsInOtherSubjects: map.topics
+      .filter(({ id }) => !isInside(id))
+      .map(({ id, name, subject, status }) => ({ id, name, subject, status })),
+  };
+};
 
 export const buildUnitPrompt = (
   subject: string,
@@ -277,7 +278,7 @@ export const buildUnitPrompt = (
     subject,
     size: isShort ? 'three to five topics' : 'five to eight topics',
     preferences,
-    map,
+    map: focusOn(map, subject),
     finishedUnits: finished.map(({ name, outcome, task }) => ({ name, outcome, task })),
     lessons,
   });
@@ -288,7 +289,14 @@ export const buildNextLessonPrompt = (
   map: TopicMap,
   lessons: Lesson[],
   now: Date
-) => JSON.stringify({ today: now.toISOString().slice(0, 10), plan, preferences, map, lessons });
+) =>
+  JSON.stringify({
+    today: now.toISOString().slice(0, 10),
+    plan,
+    preferences,
+    map: focusOn(map, plan.subject),
+    lessons,
+  });
 
 export const buildTopicQuizPrompt = (topic: Topic, map: TopicMap) =>
   JSON.stringify({
@@ -298,13 +306,8 @@ export const buildTopicQuizPrompt = (topic: Topic, map: TopicMap) =>
 
 export const buildPlacementPrompt = (
   subject: string,
+  round: number,
   preferences: Preferences,
   map: TopicMap,
-  earlier: Lesson[]
-) =>
-  JSON.stringify({
-    subject,
-    preferences,
-    map,
-    earlierQuestions: earlier.flatMap(({ questions }) => questions.map(({ prompt }) => prompt)),
-  });
+  earlierQuizzes: Lesson[]
+) => JSON.stringify({ subject, round, preferences, map: focusOn(map, subject), earlierQuizzes });

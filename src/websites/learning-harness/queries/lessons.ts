@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull } from 'drizzle-orm';
 import { lessonResponses, lessons } from '@core/database/schema/index.js';
 import type { DatabaseClient } from '@core/database/client.js';
 import type { LessonFeedback, QuizDraft } from '@core/types/lesson.js';
@@ -17,7 +17,15 @@ export type NewLesson = Pick<LessonRow, 'userId' | 'title' | 'body' | 'questions
   Partial<
     Pick<
       LessonRow,
-      'kind' | 'topicId' | 'subject' | 'purpose' | 'openingQuestions' | 'writtenBy' | 'mapChange'
+      | 'kind'
+      | 'topicId'
+      | 'subject'
+      | 'placementRound'
+      | 'extra'
+      | 'purpose'
+      | 'openingQuestions'
+      | 'writtenBy'
+      | 'mapChange'
     >
   >;
 
@@ -43,13 +51,14 @@ export async function findLesson(db: Db, lessonId: string): Promise<LessonWithRe
 export async function findLessonHistory(
   db: Db,
   userId: string,
-  limit: number
+  limit: number,
+  subject?: string
 ): Promise<LessonWithResponse[]> {
   return db
     .select({ lesson: lessons, response: lessonResponses })
     .from(lessons)
     .leftJoin(lessonResponses, eq(lessonResponses.lessonId, lessons.id))
-    .where(eq(lessons.userId, userId))
+    .where(and(eq(lessons.userId, userId), subject ? eq(lessons.subject, subject) : undefined))
     .orderBy(desc(lessons.createdUtc))
     .limit(limit);
 }
@@ -73,7 +82,30 @@ export async function findPlacementQuizzes(
     .select({ lesson: lessons, response: lessonResponses })
     .from(lessons)
     .leftJoin(lessonResponses, eq(lessonResponses.lessonId, lessons.id))
-    .where(and(eq(lessons.userId, userId), eq(lessons.subject, subject)));
+    .where(
+      and(
+        eq(lessons.userId, userId),
+        eq(lessons.subject, subject),
+        isNotNull(lessons.placementRound)
+      )
+    )
+    .orderBy(desc(lessons.createdUtc));
+}
+
+/** What planning needs of every lesson, newest first. */
+export async function findEarlierLessons(db: Db, userId: string) {
+  return db
+    .select({
+      subject: lessons.subject,
+      purpose: lessons.purpose,
+      extra: lessons.extra,
+      createdUtc: lessons.createdUtc,
+      answeredUtc: lessonResponses.submittedUtc,
+    })
+    .from(lessons)
+    .leftJoin(lessonResponses, eq(lessonResponses.lessonId, lessons.id))
+    .where(and(eq(lessons.userId, userId), eq(lessons.kind, 'lesson')))
+    .orderBy(desc(lessons.createdUtc));
 }
 
 export async function isLatestLessonAnswered(db: Db, userId: string): Promise<boolean> {

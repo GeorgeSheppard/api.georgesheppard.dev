@@ -30,6 +30,8 @@ describe('toLesson', () => {
     kind: 'lesson',
     topicId: null,
     subject: null,
+    placementRound: null,
+    extra: false,
     draft: null,
     purpose: null,
     title: 'Loops',

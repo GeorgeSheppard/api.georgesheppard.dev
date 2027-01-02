@@ -1,20 +1,20 @@
 import type { LessonPurpose, Subject } from '@core/types/lesson.js';
 import type { Topic, TopicMap } from '../schemas.js';
-import { nextSubject } from './subjects.js';
 import { daysBetween } from './topic-map.js';
 
 const MAX_REVIEWS = 4;
 const LESSONS_BETWEEN_APPLYING = 6;
-const MAX_NEW_TOPICS_A_WEEK = 3;
+const NEW_TOPIC_SHARE = 3 / 7;
 
 export interface LessonPlan {
+  subject: string;
   purpose: LessonPurpose;
   /** Topics to teach one of, or to apply together */
   topicIds: string[];
   /** Older topics to ask about, most overdue first */
   reviewTopicIds: string[];
-  /** The subject to teach from, unless the learner picked the topic */
-  subject?: string;
+  /** The learner picked the topic */
+  isRequested?: boolean;
   /** The unit whose final task this is */
   finishesUnitId?: string;
 }
@@ -23,7 +23,6 @@ export const isLearned = ({ status }: Topic) => status === 'ready' || status ===
 
 export interface EarlierLesson {
   purpose: LessonPurpose | null;
-  topicId: string | null;
   createdUtc: Date;
 }
 
@@ -32,14 +31,15 @@ const isNewTopic = ({ purpose }: EarlierLesson) => !purpose || purpose === 'new-
 const ids = (topics: Topic[]) => topics.map(({ id }) => id);
 
 /**
- * Alternates new topics with reviews, then applies them: 3 new, 3 review and 1 apply a week.
- * Reviews take the place of new topics while more are due than one lesson can hold, and once
- * extra lessons have used up the week's new topics. New topics are shared out between subjects.
+ * Alternates a subject's new topics with reviews, then applies them: of 7 lessons, 3 are new, 3
+ * review and 1 applies. Reviews take the place of new topics while more are due than one lesson can
+ * hold, and once extra lessons have used up the week's new topics.
  */
 export function planLesson(
+  /** Only the subject's topics */
   { topics, units }: TopicMap,
-  subjects: Subject[],
-  /** Newest first */
+  { name: subject, lessonsPerWeek }: Subject,
+  /** In this subject, newest first */
   earlier: EarlierLesson[],
   now: Date
 ): LessonPlan {
@@ -50,19 +50,17 @@ export function planLesson(
   const reviews = (atLeast: number, atMost: number) =>
     ids(toReview).slice(0, Math.min(Math.max(due.length, atLeast), atMost));
 
-  const teach = (topicIds: string[], subject?: string): LessonPlan => ({
+  const teach = (toTeach: Topic[]): LessonPlan => ({
+    subject,
     purpose: 'new-topic',
-    topicIds,
+    topicIds: ids(toTeach),
     // A spare, in case the lesson teaches the first
     reviewTopicIds: reviews(2, 2),
-    subject,
   });
 
   const requested = topics.filter(({ lessonRequested }) => lessonRequested);
-  if (requested.length) return teach(ids(requested));
+  if (requested.length) return { ...teach(requested), isRequested: true };
 
-  const isPaused = (area: string) =>
-    subjects.some(({ name, frequency }) => name === area && frequency === 'paused');
   const inUnit = (topicIds: string[]) => topics.filter(({ id }) => topicIds.includes(id));
   const learnedIn = (topicIds: string[]) => inUnit(topicIds).filter(isLearned);
 
@@ -71,6 +69,7 @@ export function planLesson(
   );
   if (finished) {
     return {
+      subject,
       purpose: 'apply',
       topicIds: finished.topicIds,
       reviewTopicIds: [],
@@ -81,13 +80,10 @@ export function planLesson(
   const lastApplied = earlier.findIndex(({ purpose }) => purpose === 'apply');
   const lessonsSinceApplying = lastApplied === -1 ? earlier.length : lastApplied;
   if (lessonsSinceApplying >= LESSONS_BETWEEN_APPLYING) {
-    const [furthest = []] = units
-      .filter(({ area }) => !isPaused(area))
-      .map(({ topicIds }) => learnedIn(topicIds))
-      .sort((a, b) => b.length - a.length);
-    const toApply = furthest.length > 1 ? furthest : topics.filter(isLearned);
+    const inFirstUnit = learnedIn(units[0]?.topicIds ?? []);
+    const toApply = inFirstUnit.length > 1 ? inFirstUnit : topics.filter(isLearned);
     if (toApply.length > 1) {
-      return { purpose: 'apply', topicIds: ids(toApply), reviewTopicIds: [] };
+      return { subject, purpose: 'apply', topicIds: ids(toApply), reviewTopicIds: [] };
     }
   }
 
@@ -96,31 +92,13 @@ export function planLesson(
     (lesson) => isNewTopic(lesson) && daysBetween(lesson.createdUtc, now) < 7
   ).length;
   const hasEnoughNew =
-    newThisWeek >= MAX_NEW_TOPICS_A_WEEK ||
-    due.length > MAX_REVIEWS ||
-    subjects.every(({ frequency }) => frequency === 'paused');
+    newThisWeek >= Math.max(1, Math.round(lessonsPerWeek * NEW_TOPIC_SHARE)) ||
+    due.length > MAX_REVIEWS;
   if (toReview.length && (taughtLast || hasEnoughNew)) {
-    return {
-      purpose: 'review',
-      topicIds: [],
-      reviewTopicIds: reviews(2, MAX_REVIEWS),
-    };
+    return { subject, purpose: 'review', topicIds: [], reviewTopicIds: reviews(2, MAX_REVIEWS) };
   }
 
   const canTeach = (topic: Topic) => topic.open && !isLearned(topic);
-  const teachable = topics.filter((topic) => canTeach(topic) && !isPaused(topic.area));
-  const teachableIn = (subject: string) => {
-    const unit = units.find(({ area }) => area === subject);
-    const next = unit ? inUnit(unit.topicIds).filter(canTeach) : [];
-    return next.length ? next : teachable.filter(({ area }) => area === subject);
-  };
-  // A subject without a unit gets one planned, which can add topics to the map
-  const available = subjects.filter(
-    ({ name }) => teachableIn(name).length > 0 || !units.some(({ area }) => area === name)
-  );
-  const taught = earlier
-    .filter(isNewTopic)
-    .flatMap(({ topicId }) => topics.find(({ id }) => id === topicId)?.area ?? []);
-  const subject = nextSubject(available, taught);
-  return subject ? teach(ids(teachableIn(subject)), subject) : teach(ids(teachable));
+  const next = units.flatMap(({ topicIds }) => inUnit(topicIds)).filter(canTeach);
+  return teach(next.length ? next : topics.filter(canTeach));
 }

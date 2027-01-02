@@ -4,7 +4,6 @@ export const LESSON_LEVELS = ['Too easy', 'About right', 'Too hard'] as const;
 
 export const ANSWER_RESULTS = ['right', 'partly', 'wrong'] as const;
 export const TOPIC_STATUSES = ['new', 'learning', 'ready', 'solid'] as const;
-export const FREQUENCIES = ['often', 'sometimes', 'rarely', 'paused'] as const;
 export const LESSON_PURPOSES = ['new-topic', 'review', 'apply'] as const;
 
 export const LessonBlockSchema = z.object({
@@ -97,7 +96,12 @@ export const LessonSchema = z.object({
   id: z.string().uuid(),
   kind: z.enum(['lesson', 'quiz']).describe('A quiz has no body'),
   topicId: z.string().optional(),
-  subject: z.string().optional().describe('Set on a placement quiz, which finds the level in it'),
+  subject: z.string().optional(),
+  placementRound: z
+    .number()
+    .int()
+    .optional()
+    .describe('Set on a placement quiz: 1 covers the subject broadly, 2 follows up on the answers'),
   purpose: z.enum(LESSON_PURPOSES).optional(),
   title: z.string(),
   openingQuestions: z.array(z.string()).describe('To think about before reading'),
@@ -123,7 +127,8 @@ export const TopicSchema = z.object({
   id: z.string(),
   name: z.string(),
   summary: z.string(),
-  area: z.string(),
+  subject: z.string(),
+  area: z.string().describe('The group it belongs to inside the subject'),
   status: z
     .enum(TOPIC_STATUSES)
     .describe(
@@ -150,7 +155,7 @@ export const TopicSchema = z.object({
 export const UnitSchema = z.object({
   id: z.string().uuid(),
   name: z.string(),
-  area: z.string().describe('The subject it belongs to'),
+  subject: z.string(),
   outcome: z.string().describe('What the learner will be able to do'),
   task: z.string().describe('The real task the unit ends in'),
   topicIds: z.array(z.string()),

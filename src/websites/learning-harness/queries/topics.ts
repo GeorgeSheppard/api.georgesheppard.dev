@@ -14,7 +14,9 @@ type Db = DatabaseClient['db'];
 
 export type TopicRow = typeof topics.$inferSelect;
 export type UnitRow = typeof units.$inferSelect;
-export type NewUnit = Pick<UnitRow, 'name' | 'area' | 'outcome' | 'task'> & { topicIds: string[] };
+export type NewUnit = Pick<UnitRow, 'name' | 'subject' | 'outcome' | 'task'> & {
+  topicIds: string[];
+};
 export type NewEvidence = typeof topicEvidence.$inferInsert;
 export type Evidence = typeof topicEvidence.$inferSelect & { answeredUtc: Date };
 
@@ -70,14 +72,14 @@ export async function findStoredMap(db: Db, userId: string): Promise<StoredMap> 
   };
 }
 
-export async function findAreas(db: Db, userId: string): Promise<string[]> {
+export async function findSubjectsOnMap(db: Db, userId: string): Promise<string[]> {
   const rows = await db
-    .select({ area: topics.area })
+    .select({ subject: topics.subject })
     .from(topics)
     .where(eq(topics.userId, userId))
-    .groupBy(topics.area)
-    .orderBy(asc(topics.area));
-  return rows.map(({ area }) => area);
+    .groupBy(topics.subject)
+    .orderBy(asc(topics.subject));
+  return rows.map(({ subject }) => subject);
 }
 
 export async function saveMapChange(
