@@ -4,7 +4,8 @@ import { jwtAuthMiddleware } from '@core/middleware/jwt-auth.js';
 import { GetLessonHistoryResponseSchema } from './endpoints/get-lesson-history/get-lesson-history.js';
 import { DeliverySchema, StartDeliverySchema } from './endpoints/delivery/delivery.js';
 import { UpdateTopicSchema } from './endpoints/update-topic/update-topic.js';
-import { PreferencesSchema, UpdatePreferencesSchema } from './endpoints/preferences/preferences.js';
+import { PreferencesSchema } from './endpoints/preferences/preferences.js';
+import { SubjectsSchema, UpdateSubjectsSchema } from './endpoints/subjects/subjects.js';
 import { RequestPlacementSchema } from './endpoints/request-placement/request-placement.js';
 import {
   ErrorSchema,
@@ -123,9 +124,29 @@ export const updatePreferencesRoute = createRoute({
   method: 'put',
   path: '/learning-harness/preferences',
   request: {
-    body: { content: { 'application/json': { schema: UpdatePreferencesSchema } }, required: true },
+    body: { content: { 'application/json': { schema: PreferencesSchema } }, required: true },
   },
   responses: { 200: json(PreferencesSchema, 'Updated preferences'), ...unauthorized },
+});
+
+export const getSubjectsRoute = createRoute({
+  ...shared,
+  method: 'get',
+  path: '/learning-harness/subjects',
+  responses: { 200: json(SubjectsSchema, 'What the learner is taught'), ...unauthorized },
+});
+
+export const updateSubjectsRoute = createRoute({
+  ...shared,
+  method: 'put',
+  path: '/learning-harness/subjects',
+  request: {
+    body: { content: { 'application/json': { schema: UpdateSubjectsSchema } }, required: true },
+  },
+  responses: {
+    200: json(SubjectsSchema, 'The updated subjects. New ones get a placement quiz'),
+    ...unauthorized,
+  },
 });
 
 export const getDeliveryRoute = createRoute({

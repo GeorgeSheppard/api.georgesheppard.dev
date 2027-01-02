@@ -25,7 +25,8 @@ const topic = (id: string): TopicRow => ({
   id,
   name: id,
   summary: id,
-  area: 'Systems',
+  subject: 'Systems',
+  area: 'Loops',
   unitId: null,
   lessonRequested: false,
   quizRequested: false,
@@ -109,7 +110,7 @@ describe('toTopicMap', () => {
       id: 'u1',
       userId: 'learner',
       name: 'Loops at work',
-      area: null,
+      subject: 'Systems',
       outcome: 'Spot them',
       task: 'Draw one',
       createdUtc: new Date(),
@@ -153,7 +154,7 @@ describe('toTopicMap', () => {
       {
         id: 'u1',
         name: 'Loops at work',
-        area: 'Systems',
+        subject: 'Systems',
         outcome: 'Spot them',
         task: 'Draw one',
         topicIds: ['loops', 'delays'],
@@ -171,7 +172,7 @@ describe('cleanMapChange', () => {
         { from: 'b', to: 'c' },
       ],
     };
-    const added = { id: 'd', name: 'D', summary: 'D', area: 'X' };
+    const added = { id: 'd', name: 'D', summary: 'D', subject: 'X', area: 'X' };
     expect(
       cleanMapChange(map, {
         topics: [added, added, { ...added, id: 'a' }],

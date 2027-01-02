@@ -4032,8 +4032,11 @@
                             "type": "string"
                           },
                           "subject": {
-                            "type": "string",
-                            "description": "Set on a placement quiz, which finds the level in it"
+                            "type": "string"
+                          },
+                          "placementRound": {
+                            "type": "integer",
+                            "description": "Set on a placement quiz: 1 covers the subject broadly, 2 follows up on the answers"
                           },
                           "purpose": {
                             "type": "string",
@@ -4396,8 +4399,11 @@
                       "type": "string"
                     },
                     "subject": {
-                      "type": "string",
-                      "description": "Set on a placement quiz, which finds the level in it"
+                      "type": "string"
+                    },
+                    "placementRound": {
+                      "type": "integer",
+                      "description": "Set on a placement quiz: 1 covers the subject broadly, 2 follows up on the answers"
                     },
                     "purpose": {
                       "type": "string",
@@ -5070,7 +5076,7 @@
                     "topics": {
                       "type": "string",
                       "maxLength": 5000,
-                      "description": "What the learner wants lessons about, in their words"
+                      "description": "Why they are learning, and what lessons should be like"
                     },
                     "avoid": {
                       "type": "string",
@@ -5082,59 +5088,12 @@
                       "minimum": 5,
                       "maximum": 60,
                       "description": "Reading and quiz time together"
-                    },
-                    "subjects": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "name": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 40
-                          },
-                          "frequency": {
-                            "type": "string",
-                            "enum": [
-                              "often",
-                              "sometimes",
-                              "rarely",
-                              "paused"
-                            ],
-                            "description": "Its share of new topics. Learned topics are still reviewed while it is paused"
-                          },
-                          "background": {
-                            "type": "string",
-                            "maxLength": 2000,
-                            "description": "What the learner already knows of it, in their words"
-                          },
-                          "onMap": {
-                            "type": "boolean",
-                            "description": "Has topics, so it can be paused but not removed"
-                          },
-                          "quizRequested": {
-                            "type": "boolean",
-                            "description": "A placement quiz is being written"
-                          },
-                          "openQuizId": {
-                            "type": "string",
-                            "format": "uuid",
-                            "description": "A placement quiz to answer"
-                          }
-                        },
-                        "required": [
-                          "name",
-                          "frequency"
-                        ]
-                      },
-                      "description": "The areas of the topic map, and any the learner has added"
                     }
                   },
                   "required": [
                     "topics",
                     "avoid",
-                    "minutesPerLesson",
-                    "subjects"
+                    "minutesPerLesson"
                   ]
                 }
               }
@@ -5179,7 +5138,7 @@
                   "topics": {
                     "type": "string",
                     "maxLength": 5000,
-                    "description": "What the learner wants lessons about, in their words"
+                    "description": "Why they are learning, and what lessons should be like"
                   },
                   "avoid": {
                     "type": "string",
@@ -5191,40 +5150,6 @@
                     "minimum": 5,
                     "maximum": 60,
                     "description": "Reading and quiz time together"
-                  },
-                  "subjects": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "name": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 40
-                        },
-                        "frequency": {
-                          "type": "string",
-                          "enum": [
-                            "often",
-                            "sometimes",
-                            "rarely",
-                            "paused"
-                          ],
-                          "description": "Its share of new topics. Learned topics are still reviewed while it is paused"
-                        },
-                        "background": {
-                          "type": "string",
-                          "maxLength": 2000,
-                          "description": "What the learner already knows of it, in their words"
-                        }
-                      },
-                      "required": [
-                        "name",
-                        "frequency"
-                      ]
-                    },
-                    "maxItems": 20,
-                    "description": "Left as they are when missing"
                   }
                 },
                 "required": [
@@ -5247,7 +5172,7 @@
                     "topics": {
                       "type": "string",
                       "maxLength": 5000,
-                      "description": "What the learner wants lessons about, in their words"
+                      "description": "Why they are learning, and what lessons should be like"
                     },
                     "avoid": {
                       "type": "string",
@@ -5259,7 +5184,56 @@
                       "minimum": 5,
                       "maximum": 60,
                       "description": "Reading and quiz time together"
-                    },
+                    }
+                  },
+                  "required": [
+                    "topics",
+                    "avoid",
+                    "minutesPerLesson"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/learning-harness/subjects": {
+      "get": {
+        "tags": [
+          "learning-harness"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What the learner is taught",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
                     "subjects": {
                       "type": "array",
                       "items": {
@@ -5270,20 +5244,11 @@
                             "minLength": 1,
                             "maxLength": 40
                           },
-                          "frequency": {
-                            "type": "string",
-                            "enum": [
-                              "often",
-                              "sometimes",
-                              "rarely",
-                              "paused"
-                            ],
-                            "description": "Its share of new topics. Learned topics are still reviewed while it is paused"
-                          },
-                          "background": {
-                            "type": "string",
-                            "maxLength": 2000,
-                            "description": "What the learner already knows of it, in their words"
+                          "lessonsPerWeek": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 7,
+                            "description": "All its lessons, including reviews. 0 pauses it"
                           },
                           "onMap": {
                             "type": "boolean",
@@ -5301,16 +5266,136 @@
                         },
                         "required": [
                           "name",
-                          "frequency"
+                          "lessonsPerWeek",
+                          "onMap",
+                          "quizRequested"
                         ]
-                      },
-                      "description": "The areas of the topic map, and any the learner has added"
+                      }
                     }
                   },
                   "required": [
-                    "topics",
-                    "avoid",
-                    "minutesPerLesson",
+                    "subjects"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "learning-harness"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "subjects": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 40
+                        },
+                        "lessonsPerWeek": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 7,
+                          "description": "All its lessons, including reviews. 0 pauses it"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "lessonsPerWeek"
+                      ]
+                    },
+                    "maxItems": 20
+                  }
+                },
+                "required": [
+                  "subjects"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated subjects. New ones get a placement quiz",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "subjects": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 40
+                          },
+                          "lessonsPerWeek": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 7,
+                            "description": "All its lessons, including reviews. 0 pauses it"
+                          },
+                          "onMap": {
+                            "type": "boolean",
+                            "description": "Has topics, so it can be paused but not removed"
+                          },
+                          "quizRequested": {
+                            "type": "boolean",
+                            "description": "A placement quiz is being written"
+                          },
+                          "openQuizId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "A placement quiz to answer"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "lessonsPerWeek",
+                          "onMap",
+                          "quizRequested"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
                     "subjects"
                   ]
                 }
@@ -5370,8 +5455,12 @@
                           "summary": {
                             "type": "string"
                           },
-                          "area": {
+                          "subject": {
                             "type": "string"
+                          },
+                          "area": {
+                            "type": "string",
+                            "description": "The group it belongs to inside the subject"
                           },
                           "status": {
                             "type": "string",
@@ -5447,6 +5536,7 @@
                           "id",
                           "name",
                           "summary",
+                          "subject",
                           "area",
                           "status",
                           "open",
@@ -5487,9 +5577,8 @@
                           "name": {
                             "type": "string"
                           },
-                          "area": {
-                            "type": "string",
-                            "description": "The subject it belongs to"
+                          "subject": {
+                            "type": "string"
                           },
                           "outcome": {
                             "type": "string",
@@ -5509,7 +5598,7 @@
                         "required": [
                           "id",
                           "name",
-                          "area",
+                          "subject",
                           "outcome",
                           "task",
                           "topicIds"
@@ -5613,8 +5702,12 @@
                           "summary": {
                             "type": "string"
                           },
-                          "area": {
+                          "subject": {
                             "type": "string"
+                          },
+                          "area": {
+                            "type": "string",
+                            "description": "The group it belongs to inside the subject"
                           },
                           "status": {
                             "type": "string",
@@ -5690,6 +5783,7 @@
                           "id",
                           "name",
                           "summary",
+                          "subject",
                           "area",
                           "status",
                           "open",
@@ -5730,9 +5824,8 @@
                           "name": {
                             "type": "string"
                           },
-                          "area": {
-                            "type": "string",
-                            "description": "The subject it belongs to"
+                          "subject": {
+                            "type": "string"
                           },
                           "outcome": {
                             "type": "string",
@@ -5752,7 +5845,7 @@
                         "required": [
                           "id",
                           "name",
-                          "area",
+                          "subject",
                           "outcome",
                           "task",
                           "topicIds"

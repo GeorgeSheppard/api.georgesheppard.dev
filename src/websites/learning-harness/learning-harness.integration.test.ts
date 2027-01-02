@@ -128,35 +128,39 @@ describe('LearningHarness', () => {
     const getPreferences = async (userId: string) =>
       (await call(userId, 'GET', '/preferences')).json();
     expect((await call('test-learner', 'PUT', '/preferences', preferences)).status).toBe(200);
-    expect(await getPreferences('test-learner')).toEqual({ ...preferences, subjects: [] });
-    const subjects = [{ name: 'Chess', frequency: 'rarely', background: 'Know the rules' }];
+    expect(await getPreferences('test-learner')).toEqual(preferences);
+
     await saveMapChange(dbClient.db, 'test-learner', {
-      topics: [{ id: 'loops', name: 'Loops', summary: 'Loops', area: 'Systems' }],
+      topics: [{ id: 'loops', name: 'Loops', summary: 'Loops', subject: 'Systems', area: 'Loops' }],
       addLinks: [],
       removeLinks: [],
       reason: '',
     });
-    const putSubjects = await call('test-learner', 'PUT', '/preferences', {
-      ...preferences,
-      subjects,
-    });
+    const putSubjects = (subjects: unknown) =>
+      call('test-learner', 'PUT', '/subjects', { subjects });
+    const getSubjects = async (userId: string) => (await call(userId, 'GET', '/subjects')).json();
+    const chess = { name: 'Chess', lessonsPerWeek: 3 };
     const listed = [
-      { ...subjects[0], onMap: false, quizRequested: true },
-      { name: 'Systems', frequency: 'sometimes', onMap: true, quizRequested: false },
+      { ...chess, onMap: false, quizRequested: true },
+      { name: 'Systems', lessonsPerWeek: 2, onMap: true, quizRequested: false },
     ];
-    expect(await putSubjects.json()).toEqual({ ...preferences, subjects: listed });
+    expect(await (await putSubjects([chess])).json()).toEqual({ subjects: listed });
     await call('test-learner', 'PUT', '/preferences', preferences);
-    expect(await getPreferences('test-learner')).toMatchObject({ subjects: listed });
+    expect(await getSubjects('test-learner')).toEqual({ subjects: listed });
+    expect(await getPreferences('test-learner')).toEqual(preferences);
+    expect(await getSubjects('someone-else')).toEqual({ subjects: [] });
+    expect((await putSubjects([chess, chess])).status).toBe(400);
+    const tooMany = ['a', 'b', 'c'].map((name) => ({ name, lessonsPerWeek: 5 }));
+    expect((await putSubjects(tooMany)).status).toBe(400);
+
     const place = (userId: string, subject: string) =>
       call(userId, 'POST', '/placement-quizzes', { subject });
     expect((await place('test-learner', 'Unknown')).status).toBe(404);
     expect((await place('someone-else', 'Systems')).status).toBe(404);
     expect((await place('test-learner', 'Systems')).status).toBe(202);
-    expect(await getPreferences('test-learner')).toMatchObject({
+    expect(await getSubjects('test-learner')).toMatchObject({
       subjects: [{}, { name: 'Systems', quizRequested: true }],
     });
-    const twice = { ...preferences, subjects: [...subjects, ...subjects] };
-    expect((await call('test-learner', 'PUT', '/preferences', twice)).status).toBe(400);
     expect(await getPreferences('someone-else')).toMatchObject({ topics: '' });
   });
 
@@ -178,7 +182,13 @@ describe('LearningHarness', () => {
 
     expect((await app.request('/learning-harness/map')).status).toBe(401);
     await saveMapChange(db, 'learner', {
-      topics: ['loops', 'delays'].map((id) => ({ id, name: id, summary: id, area: 'Systems' })),
+      topics: ['loops', 'delays'].map((id) => ({
+        id,
+        name: id,
+        summary: id,
+        subject: 'Systems',
+        area: 'Loops',
+      })),
       addLinks: [{ from: 'loops', to: 'delays' }],
       removeLinks: [],
       reason: '',

@@ -7,6 +7,7 @@ export function toLesson({ lesson, response }: LessonWithResponse): Lesson {
     ...lesson,
     topicId: lesson.topicId ?? undefined,
     subject: lesson.subject ?? undefined,
+    placementRound: lesson.placementRound ?? undefined,
     draft: (!response && lesson.draft) || undefined,
     purpose: lesson.purpose ?? undefined,
     questions: response

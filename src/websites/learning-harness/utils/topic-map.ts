@@ -74,16 +74,20 @@ export function toTopicMap({ topics, links, evidence, written, units }: StoredMa
 
   return {
     links,
-    units: units.map(({ id, name, area, outcome, task }) => {
-      const inUnit = topics.filter(({ unitId }) => unitId === id);
-      const topicIds = inUnit.map((topic) => topic.id);
-      return { id, name, area: area ?? inUnit[0]?.area ?? '', outcome, task, topicIds };
-    }),
+    units: units.map(({ id, name, subject, outcome, task }) => ({
+      id,
+      name,
+      subject,
+      outcome,
+      task,
+      topicIds: topics.filter(({ unitId }) => unitId === id).map((topic) => topic.id),
+    })),
     topics: topics.map(
-      ({ id, name, summary, area, lessonRequested, quizRequested }): Topic => ({
+      ({ id, name, summary, subject, area, lessonRequested, quizRequested }): Topic => ({
         id,
         name,
         summary,
+        subject,
         area,
         status: statusOf(id),
         open: links.every(({ from, to }) => to !== id || progress.get(from)?.opened),
@@ -102,6 +106,17 @@ export function toTopicMap({ topics, links, evidence, written, units }: StoredMa
         })),
       })
     ),
+  };
+}
+
+/** One subject's topics and units, and the links between its topics. */
+export function inSubject({ topics, links, units }: TopicMap, subject: string): TopicMap {
+  const inside = topics.filter((topic) => topic.subject === subject);
+  const isInside = (topicId: string) => inside.some(({ id }) => id === topicId);
+  return {
+    topics: inside,
+    links: links.filter(({ from, to }) => isInside(from) && isInside(to)),
+    units: units.filter((unit) => unit.subject === subject),
   };
 }
 

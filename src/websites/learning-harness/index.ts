@@ -30,11 +30,13 @@ import {
   PreferencesSchema,
   updatePreferences,
 } from './endpoints/preferences/preferences.js';
+import { getSubjects, SubjectsSchema, updateSubjects } from './endpoints/subjects/subjects.js';
 import { getDelivery, turnOffDelivery, turnOnDelivery } from './endpoints/delivery/delivery.js';
 import {
   getDeliveryRoute,
   getLessonRoute,
   getPreferencesRoute,
+  getSubjectsRoute,
   getTopicMapRoute,
   listLessonsRoute,
   requestLessonRoute,
@@ -44,6 +46,7 @@ import {
   turnOffDeliveryRoute,
   turnOnDeliveryRoute,
   updatePreferencesRoute,
+  updateSubjectsRoute,
   updateTopicRoute,
 } from './definitions.js';
 
@@ -71,10 +74,17 @@ export const tools = [
   ),
   createMcpTool(
     'get_lesson_preferences',
-    'Get what the learner wants lessons about, what to avoid, and how long a lesson should take',
+    'Get why the learner is learning, what to avoid, and how long a lesson should take',
     z.object({}),
     getPreferences,
     PreferencesSchema
+  ),
+  createMcpTool(
+    'get_subjects',
+    'Get what the learner is taught, and how many lessons a week each subject gets',
+    z.object({}),
+    getSubjects,
+    SubjectsSchema
   ),
   createMcpTool(
     'get_topic_map',
@@ -139,6 +149,14 @@ export function registerRoutes(app: OpenAPIHono) {
 
   app.openapi(updatePreferencesRoute, async (c) =>
     c.json(await updatePreferences(c as ContextWithUserId, c.req.valid('json')), 200)
+  );
+
+  app.openapi(getSubjectsRoute, async (c) =>
+    c.json(await getSubjects(c as ContextWithUserId), 200)
+  );
+
+  app.openapi(updateSubjectsRoute, async (c) =>
+    c.json(await updateSubjects(c as ContextWithUserId, c.req.valid('json')), 200)
   );
 
   app.openapi(getTopicMapRoute, async (c) =>

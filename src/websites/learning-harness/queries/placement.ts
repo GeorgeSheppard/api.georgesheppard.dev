@@ -6,6 +6,8 @@ type Db = DatabaseClient['db'];
 
 export interface Placement {
   subject: string;
+  /** 1 covers the subject broadly, 2 follows up on the answers */
+  round: number;
   /** Unset until the quiz is written */
   quiz?: { id: string; createdUtc: Date };
 }
@@ -15,28 +17,38 @@ export async function findOpenPlacements(db: Db, userId: string): Promise<Placem
   const [requests, quizzes] = await Promise.all([
     db.select().from(placementRequests).where(eq(placementRequests.userId, userId)),
     db
-      .select({ subject: lessons.subject, id: lessons.id, createdUtc: lessons.createdUtc })
+      .select({
+        subject: lessons.subject,
+        round: lessons.placementRound,
+        id: lessons.id,
+        createdUtc: lessons.createdUtc,
+      })
       .from(lessons)
       .leftJoin(lessonResponses, eq(lessonResponses.lessonId, lessons.id))
       .where(
         and(
           eq(lessons.userId, userId),
-          isNotNull(lessons.subject),
+          isNotNull(lessons.placementRound),
           isNull(lessonResponses.lessonId)
         )
       ),
   ]);
   return [
-    ...requests.map(({ subject }) => ({ subject })),
-    ...quizzes.map(({ subject, ...quiz }) => ({ subject: subject!, quiz })),
+    ...requests.map(({ subject, round }) => ({ subject, round })),
+    ...quizzes.map(({ subject, round, ...quiz }) => ({ subject: subject!, round: round!, quiz })),
   ];
 }
 
-export async function requestPlacement(db: Db, userId: string, subjects: string[]): Promise<void> {
+export async function requestPlacement(
+  db: Db,
+  userId: string,
+  subjects: string[],
+  round = 1
+): Promise<void> {
   if (!subjects.length) return;
   await db
     .insert(placementRequests)
-    .values(subjects.map((subject) => ({ userId, subject })))
+    .values(subjects.map((subject) => ({ userId, subject, round })))
     .onConflictDoNothing();
 }
 

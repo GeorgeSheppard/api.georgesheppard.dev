@@ -78,6 +78,20 @@
       "when": 1798895906378,
       "tag": "0010_add_placement_quizzes",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798903805323,
+      "tag": "0011_add_subject_pages",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798903806333,
+      "tag": "0012_drop_unit_area",
+      "breakpoints": true
     }
   ]
 }

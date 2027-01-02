@@ -29,8 +29,7 @@ export const units = pgTable('units', {
   id: uuid('id').primaryKey().defaultRandom(),
   userId: text('user_id').notNull(),
   name: text('name').notNull(),
-  // The subject, unset on units from before each subject had its own
-  area: text('area'),
+  subject: text('subject').notNull(),
   outcome: text('outcome').notNull(),
   task: text('task').notNull(),
   createdUtc: timestamp('created_utc', { mode: 'date', withTimezone: true }).notNull().defaultNow(),
@@ -44,6 +43,8 @@ export const topics = pgTable(
     id: text('id').notNull(),
     name: text('name').notNull(),
     summary: text('summary').notNull(),
+    subject: text('subject').notNull(),
+    // The group inside the subject
     area: text('area').notNull(),
     unitId: uuid('unit_id').references(() => units.id, { onDelete: 'set null' }),
     // Set when the learner asks for this topic, until a lesson or quiz on it is written
@@ -88,8 +89,12 @@ export const lessons = pgTable(
     kind: text('kind').$type<'lesson' | 'quiz'>().notNull().default('lesson'),
     // Unset on lessons from before the topic map, or written over MCP
     topicId: text('topic_id'),
-    // Set on a placement quiz, which finds the learner's level in a subject
+    // Unset on lessons written over MCP
     subject: text('subject'),
+    // Set on a placement quiz: 1 covers the subject broadly, 2 follows up on the answers
+    placementRound: integer('placement_round'),
+    // Asked for by the learner, so it does not count towards the week's lessons
+    extra: boolean('extra').notNull().default(false),
     // Unset on quizzes, and on lessons from before the weekly pattern
     purpose: text('purpose').$type<LessonPurpose>(),
     title: text('title').notNull(),
@@ -161,7 +166,7 @@ export const learnerPreferences = pgTable('learner_preferences', {
   topics: text('topics').notNull(),
   avoid: text('avoid').notNull(),
   minutesPerLesson: integer('minutes_per_lesson').notNull(),
-  // How often each area of the map is taught
+  // What the learner is taught, and how much of it
   subjects: jsonb('subjects').$type<Subject[]>().notNull().default([]),
   updatedUtc: timestamp('updated_utc', { mode: 'date', withTimezone: true }).notNull().defaultNow(),
 });
@@ -169,7 +174,11 @@ export const learnerPreferences = pgTable('learner_preferences', {
 // Subjects the learner wants placing in, until each quiz is written
 export const placementRequests = pgTable(
   'placement_requests',
-  { userId: text('user_id').notNull(), subject: text('subject').notNull() },
+  {
+    userId: text('user_id').notNull(),
+    subject: text('subject').notNull(),
+    round: integer('round').notNull().default(1),
+  },
   (table) => ({ pk: primaryKey({ columns: [table.userId, table.subject] }) })
 );
 
