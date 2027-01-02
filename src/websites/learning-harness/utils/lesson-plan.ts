@@ -4,6 +4,7 @@ import { daysBetween } from './topic-map.js';
 
 const MAX_REVIEWS = 4;
 const LESSONS_BETWEEN_APPLYING = 6;
+const MAX_NEW_TOPICS_A_WEEK = 3;
 
 export interface LessonPlan {
   purpose: LessonPurpose;
@@ -15,16 +16,24 @@ export interface LessonPlan {
 }
 
 export const isLearned = ({ status }: Topic) => status === 'ready' || status === 'solid';
+export interface EarlierLesson {
+  purpose: LessonPurpose | null;
+  createdUtc: Date;
+}
+
+// Lessons from before the weekly pattern have no purpose, and each taught something new
+const isNewTopic = ({ purpose }: EarlierLesson) => !purpose || purpose === 'new-topic';
 const ids = (topics: Topic[]) => topics.map(({ id }) => id);
 
 /**
  * Alternates new topics with reviews, then applies them: 3 new, 3 review and 1 apply a week.
- * Reviews take the place of new topics while more are due than one lesson can hold.
+ * Reviews take the place of new topics while more are due than one lesson can hold, and once
+ * extra lessons have used up the week's new topics.
  */
 export function planLesson(
   { topics, unit }: TopicMap,
   /** Newest first */
-  earlier: (LessonPurpose | null)[],
+  earlier: EarlierLesson[],
   now: Date
 ): LessonPlan {
   const toReview = topics
@@ -49,13 +58,18 @@ export function planLesson(
   const learnedInUnit = inUnit.filter(isLearned);
   const finishesUnit = inUnit.length > 0 && learnedInUnit.length === inUnit.length;
   const toApply = learnedInUnit.length > 1 ? learnedInUnit : topics.filter(isLearned);
-  const sinceApplying = earlier.includes('apply') ? earlier.indexOf('apply') : earlier.length;
-  if (finishesUnit || (sinceApplying >= LESSONS_BETWEEN_APPLYING && toApply.length > 1)) {
+  const lastApplied = earlier.findIndex(({ purpose }) => purpose === 'apply');
+  const lessonsSinceApplying = lastApplied === -1 ? earlier.length : lastApplied;
+  if (finishesUnit || (lessonsSinceApplying >= LESSONS_BETWEEN_APPLYING && toApply.length > 1)) {
     return { purpose: 'apply', topicIds: ids(toApply), reviewTopicIds: [], finishesUnit };
   }
 
-  const taughtLast = earlier.length > 0 && (earlier[0] ?? 'new-topic') === 'new-topic';
-  if (toReview.length && (taughtLast || due.length > MAX_REVIEWS)) {
+  const taughtLast = earlier.length > 0 && isNewTopic(earlier[0]);
+  const newThisWeek = earlier.filter(
+    (lesson) => isNewTopic(lesson) && daysBetween(lesson.createdUtc, now) < 7
+  ).length;
+  const hasEnoughNew = newThisWeek >= MAX_NEW_TOPICS_A_WEEK || due.length > MAX_REVIEWS;
+  if (toReview.length && (taughtLast || hasEnoughNew)) {
     return {
       purpose: 'review',
       topicIds: [],

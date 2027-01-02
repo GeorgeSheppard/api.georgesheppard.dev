@@ -28,7 +28,7 @@ import {
   Preferences,
   PreferencesSchema,
 } from '../endpoints/preferences/preferences.js';
-import { findDelivery } from '../queries/delivery.js';
+import { findDelivery, setExtraLessonRequested } from '../queries/delivery.js';
 import {
   findLessonHistory,
   insertLesson,
@@ -63,7 +63,7 @@ type Db = DatabaseClient['db'];
 export type LessonJobOutcome = 'delivered' | 'turned-off' | 'already-sent' | 'waiting-for-answers';
 
 /**
- * Runs daily, and whenever the learner submits answers or asks for a quiz. Each step saves its
+ * Runs daily, and whenever the learner submits answers or asks for a lesson or quiz. Each step saves its
  * result, so a retry carries on from the step that failed.
  */
 export async function processLessonJob(
@@ -73,7 +73,7 @@ export async function processLessonJob(
 ): Promise<LessonJobOutcome> {
   const delivery = await findDelivery(db);
   if (!delivery) return finish('turned-off');
-  const { userId, sendTo } = delivery;
+  const { userId, sendTo, lessonRequested } = delivery;
 
   const storedPreferences = await findPreferences(db, userId);
   const preferences = storedPreferences
@@ -92,7 +92,8 @@ export async function processLessonJob(
   const history = await findHistory();
   const sent = history.filter(({ lesson }) => lesson.kind === 'lesson');
   const now = new Date();
-  if (sent.length && sent[0].lesson.createdUtc >= latestLessonTime(now)) {
+  const isSent = sent.length > 0 && sent[0].lesson.createdUtc >= latestLessonTime(now);
+  if (isSent && !lessonRequested) {
     return finish('already-sent');
   }
 
@@ -108,7 +109,7 @@ export async function processLessonJob(
   const topicMap = toTopicMap(map);
   const plan = planLesson(
     topicMap,
-    sent.map(({ lesson }) => lesson.purpose),
+    sent.map(({ lesson }) => lesson),
     now
   );
 
@@ -140,6 +141,7 @@ export async function processLessonJob(
       change.topics.length + change.addLinks.length + change.removeLinks.length ? change : null,
     writtenBy: WRITTEN_BY,
   });
+  await setExtraLessonRequested(db, userId, false);
   if (topicId) await setLessonRequested(db, userId, topicId, false);
   if (plan.finishesUnit && map.unit) await finishUnit(db, map.unit.id);
   return finish('delivered');

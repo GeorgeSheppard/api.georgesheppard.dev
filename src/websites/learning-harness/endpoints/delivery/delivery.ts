@@ -12,6 +12,7 @@ export const DeliverySchema = z.object({
     .enum(['on', 'off', 'taken'])
     .describe('"taken" when another account already receives the lessons from this server'),
   sendTo: z.string().optional(),
+  lessonRequested: z.boolean().optional().describe('An extra lesson is being written'),
 });
 
 export type StartDelivery = z.infer<typeof StartDeliverySchema>;
@@ -20,7 +21,9 @@ export type Delivery = z.infer<typeof DeliverySchema>;
 export async function getDelivery(c: ContextWithUserId): Promise<Delivery> {
   const delivery = await findDelivery(c.get('databaseClient').db);
   if (delivery && delivery.userId !== c.get('userId')) return { status: 'taken' };
-  return delivery?.sendTo ? { status: 'on', sendTo: delivery.sendTo } : { status: 'off' };
+  if (!delivery?.sendTo) return { status: 'off' };
+  const { sendTo, lessonRequested } = delivery;
+  return { status: 'on', sendTo, lessonRequested };
 }
 
 export async function turnOnDelivery(
@@ -32,7 +35,7 @@ export async function turnOnDelivery(
 
   // Writes today's lesson now rather than tomorrow; skipped if there already is one
   enqueueLessonJob(c.get('queueClient'));
-  return { status: 'on', sendTo };
+  return getDelivery(c);
 }
 
 export async function turnOffDelivery(c: ContextWithUserId): Promise<void> {

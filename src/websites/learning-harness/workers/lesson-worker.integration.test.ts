@@ -25,7 +25,7 @@ import {
   UNIT_PROMPT,
   UnitPlan,
 } from '../agent/prompt.js';
-import { startDelivery, stopDelivery } from '../queries/delivery.js';
+import { setExtraLessonRequested, startDelivery, stopDelivery } from '../queries/delivery.js';
 import { findLessonHistory, insertLesson, insertLessonResponse } from '../queries/lessons.js';
 import { findStoredMap, requestQuiz, setLessonRequested } from '../queries/topics.js';
 import { toTopicMap } from '../utils/topic-map.js';
@@ -252,6 +252,15 @@ describe('processLessonJob', () => {
     expect(await run()).toBe('turned-off');
     await startDelivery(dbClient.db, userId, 'reader@example.com');
     expect(await run()).toBe('delivered');
+  });
+
+  test('writes one extra lesson when asked', async ({ dbClient }) => {
+    const { db } = dbClient;
+    await insertLesson(db, { ...lesson, userId });
+    const run = () => processLessonJob(dbClient, createMockEmailClient(), tutor().generator);
+    await setExtraLessonRequested(db, userId, true);
+    expect(await run()).toBe('delivered');
+    expect(await run()).toBe('already-sent');
   });
 
   test('writes a requested quiz and judges it like any other', async ({ dbClient }) => {
