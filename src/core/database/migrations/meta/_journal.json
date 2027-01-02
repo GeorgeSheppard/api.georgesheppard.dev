@@ -43,6 +43,13 @@
       "when": 1798884146399,
       "tag": "0005_add_lesson_written_by",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798889196067,
+      "tag": "0006_add_topic_map",
+      "breakpoints": true
     }
   ]
 }

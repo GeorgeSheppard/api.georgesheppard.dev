@@ -1,3 +1,4 @@
+import { enqueueLessonJob } from '@core/queue/client.js';
 import type { ContextWithUserId } from '@core/types/context.js';
 import { insertLessonResponse } from '../../queries/lessons.js';
 import type { LessonResponse } from '../../schemas.js';
@@ -21,7 +22,9 @@ export async function submitResponse(
   }
 
   const inserted = await insertLessonResponse(c.get('databaseClient').db, lessonId, response);
-  return inserted
-    ? { status: 204 }
-    : { status: 409, body: { error: 'This quiz was already submitted' } };
+  if (!inserted) return { status: 409, body: { error: 'This quiz was already submitted' } };
+
+  // Marks the answers now, so the map is up to date before the next lesson
+  enqueueLessonJob(c.get('queueClient'));
+  return { status: 204 };
 }

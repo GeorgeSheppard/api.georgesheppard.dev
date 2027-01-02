@@ -4020,6 +4020,17 @@
                             "type": "string",
                             "format": "uuid"
                           },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "lesson",
+                              "quiz"
+                            ],
+                            "description": "A quiz has no body"
+                          },
+                          "topicId": {
+                            "type": "string"
+                          },
                           "title": {
                             "type": "string"
                           },
@@ -4161,6 +4172,7 @@
                         },
                         "required": [
                           "id",
+                          "kind",
                           "title",
                           "body",
                           "questions",
@@ -4231,6 +4243,17 @@
                     "id": {
                       "type": "string",
                       "format": "uuid"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "lesson",
+                        "quiz"
+                      ],
+                      "description": "A quiz has no body"
+                    },
+                    "topicId": {
+                      "type": "string"
                     },
                     "title": {
                       "type": "string"
@@ -4373,6 +4396,7 @@
                   },
                   "required": [
                     "id",
+                    "kind",
                     "title",
                     "body",
                     "questions",
@@ -4722,6 +4746,381 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/learning-harness/map": {
+      "get": {
+        "tags": [
+          "learning-harness"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The topic map, empty until the first lesson is written",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "topics": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "summary": {
+                            "type": "string"
+                          },
+                          "area": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "new",
+                              "learning",
+                              "solid"
+                            ],
+                            "description": "Worked out from the quiz answers; \"new\" until a lesson or answer touches it"
+                          },
+                          "ready": {
+                            "type": "boolean",
+                            "description": "Not solid yet, and everything it builds on is solid"
+                          },
+                          "lessonRequested": {
+                            "type": "boolean"
+                          },
+                          "quizRequested": {
+                            "type": "boolean",
+                            "description": "A quiz is being written"
+                          },
+                          "openQuizId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "A written quiz waiting for answers"
+                          },
+                          "evidence": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "lessonId": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "result": {
+                                  "type": "string",
+                                  "enum": [
+                                    "right",
+                                    "partly",
+                                    "wrong"
+                                  ]
+                                },
+                                "confidence": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                "note": {
+                                  "type": "string"
+                                },
+                                "answeredUtc": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "lessonId",
+                                "result",
+                                "confidence",
+                                "note",
+                                "answeredUtc"
+                              ]
+                            },
+                            "description": "What quiz answers showed, oldest first"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "summary",
+                          "area",
+                          "status",
+                          "ready",
+                          "lessonRequested",
+                          "quizRequested",
+                          "evidence"
+                        ]
+                      }
+                    },
+                    "links": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "from": {
+                            "type": "string"
+                          },
+                          "to": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "from",
+                          "to"
+                        ],
+                        "description": "\"to\" builds on \"from\""
+                      }
+                    }
+                  },
+                  "required": [
+                    "topics",
+                    "links"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/learning-harness/map/topics/{id}": {
+      "patch": {
+        "tags": [
+          "learning-harness"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "lessonRequested": {
+                    "type": "boolean",
+                    "description": "Ask for the next lesson to be on this topic, in place of any other, or take it back"
+                  },
+                  "quizRequested": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ],
+                    "description": "Ask for a quiz now, to show what is already known. Ignored while one is open"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated topic map",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "topics": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "summary": {
+                            "type": "string"
+                          },
+                          "area": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "new",
+                              "learning",
+                              "solid"
+                            ],
+                            "description": "Worked out from the quiz answers; \"new\" until a lesson or answer touches it"
+                          },
+                          "ready": {
+                            "type": "boolean",
+                            "description": "Not solid yet, and everything it builds on is solid"
+                          },
+                          "lessonRequested": {
+                            "type": "boolean"
+                          },
+                          "quizRequested": {
+                            "type": "boolean",
+                            "description": "A quiz is being written"
+                          },
+                          "openQuizId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "A written quiz waiting for answers"
+                          },
+                          "evidence": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "lessonId": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "result": {
+                                  "type": "string",
+                                  "enum": [
+                                    "right",
+                                    "partly",
+                                    "wrong"
+                                  ]
+                                },
+                                "confidence": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                "note": {
+                                  "type": "string"
+                                },
+                                "answeredUtc": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "lessonId",
+                                "result",
+                                "confidence",
+                                "note",
+                                "answeredUtc"
+                              ]
+                            },
+                            "description": "What quiz answers showed, oldest first"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "summary",
+                          "area",
+                          "status",
+                          "ready",
+                          "lessonRequested",
+                          "quizRequested",
+                          "evidence"
+                        ]
+                      }
+                    },
+                    "links": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "from": {
+                            "type": "string"
+                          },
+                          "to": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "from",
+                          "to"
+                        ],
+                        "description": "\"to\" builds on \"from\""
+                      }
+                    }
+                  },
+                  "required": [
+                    "topics",
+                    "links"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Topic not found",
             "content": {
               "application/json": {
                 "schema": {

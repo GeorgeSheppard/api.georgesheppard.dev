@@ -5,6 +5,7 @@ import { Lesson, LessonResponse, LessonSchema } from '../schemas.js';
 export function toLesson({ lesson, response }: LessonWithResponse): Lesson {
   return LessonSchema.parse({
     ...lesson,
+    topicId: lesson.topicId ?? undefined,
     createdUtc: lesson.createdUtc.toISOString(),
     emailed: lesson.emailedUtc !== null,
     response: response

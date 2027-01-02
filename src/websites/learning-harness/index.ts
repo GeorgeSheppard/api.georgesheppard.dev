@@ -17,6 +17,9 @@ import {
   SaveLessonFeedbackRequestSchema,
   SaveLessonFeedbackResponseSchema,
 } from './endpoints/save-lesson-feedback/save-lesson-feedback.js';
+import { getTopicMap } from './endpoints/get-topic-map/get-topic-map.js';
+import { updateTopic } from './endpoints/update-topic/update-topic.js';
+import { TopicMapSchema } from './schemas.js';
 import { getLesson } from './endpoints/get-lesson/get-lesson.js';
 import { submitResponse } from './endpoints/submit-response/submit-response.js';
 import {
@@ -29,11 +32,13 @@ import {
   getDeliveryRoute,
   getLessonRoute,
   getPreferencesRoute,
+  getTopicMapRoute,
   listLessonsRoute,
   submitResponseRoute,
   turnOffDeliveryRoute,
   turnOnDeliveryRoute,
   updatePreferencesRoute,
+  updateTopicRoute,
 } from './definitions.js';
 
 export const tools = [
@@ -64,6 +69,13 @@ export const tools = [
     z.object({}),
     getPreferences,
     PreferencesSchema
+  ),
+  createMcpTool(
+    'get_topic_map',
+    'Get the topics the learner has covered and what is ahead, with the quiz evidence for each',
+    z.object({}),
+    getTopicMap,
+    TopicMapSchema
   ),
 ];
 
@@ -99,6 +111,16 @@ export function registerRoutes(app: OpenAPIHono) {
   app.openapi(updatePreferencesRoute, async (c) =>
     c.json(await updatePreferences(c as ContextWithUserId, c.req.valid('json')), 200)
   );
+
+  app.openapi(getTopicMapRoute, async (c) =>
+    c.json(await getTopicMap(c as ContextWithUserId), 200)
+  );
+
+  app.openapi(updateTopicRoute, async (c) => {
+    const { id } = c.req.valid('param');
+    const map = await updateTopic(c as ContextWithUserId, id, c.req.valid('json'));
+    return map ? c.json(map, 200) : c.json({ error: 'Topic not found' }, 404);
+  });
 
   app.openapi(getDeliveryRoute, async (c) =>
     c.json(await getDelivery(c as ContextWithUserId), 200)
