@@ -134,3 +134,15 @@ jobs:
 
       - name: Run Auth Integration Tests
         run: pnpm test:integration:auth
+
+  image:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v3
+
+      - name: Build Image
+        run: docker build -t api .
+
+      - name: Check Claude Code Starts
+        run: docker run --rm api claude --version
