@@ -4100,20 +4100,14 @@
                                     },
                                     "text": {
                                       "type": "string",
-                                      "maxLength": 5000
+                                      "maxLength": 10100,
+                                      "description": "The learner's thinking, or their whole answer"
                                     },
                                     "confidence": {
-                                      "type": "string",
-                                      "enum": [
-                                        "Guessing",
-                                        "Unsure",
-                                        "Fairly sure",
-                                        "Certain"
-                                      ]
-                                    },
-                                    "unclear": {
-                                      "type": "string",
-                                      "maxLength": 5000
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 100,
+                                      "description": "Percentage"
                                     }
                                   },
                                   "required": [
@@ -4318,20 +4312,14 @@
                               },
                               "text": {
                                 "type": "string",
-                                "maxLength": 5000
+                                "maxLength": 10100,
+                                "description": "The learner's thinking, or their whole answer"
                               },
                               "confidence": {
-                                "type": "string",
-                                "enum": [
-                                  "Guessing",
-                                  "Unsure",
-                                  "Fairly sure",
-                                  "Certain"
-                                ]
-                              },
-                              "unclear": {
-                                "type": "string",
-                                "maxLength": 5000
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 100,
+                                "description": "Percentage"
                               }
                             },
                             "required": [
@@ -4476,20 +4464,14 @@
                         },
                         "text": {
                           "type": "string",
-                          "maxLength": 5000
+                          "maxLength": 10100,
+                          "description": "The learner's thinking, or their whole answer"
                         },
                         "confidence": {
-                          "type": "string",
-                          "enum": [
-                            "Guessing",
-                            "Unsure",
-                            "Fairly sure",
-                            "Certain"
-                          ]
-                        },
-                        "unclear": {
-                          "type": "string",
-                          "maxLength": 5000
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 100,
+                          "description": "Percentage"
                         }
                       },
                       "required": [

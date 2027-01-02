@@ -40,8 +40,8 @@ export async function renderLessonEmail(
           ${renderLessonBody(lesson.body)}
           <h2>Quiz</h2>
           <p>
-            Think these through, then answer online. You will also be asked how sure you are and
-            what is unclear. The next lesson is written from what you send.
+            Think these through, then answer online. You will also be asked how confident you are.
+            The next lesson is written from what you send.
           </p>
           <ol>
             ${lesson.questions.map(

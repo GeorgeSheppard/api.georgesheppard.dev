@@ -13,8 +13,7 @@ export interface LessonAnswer {
   questionId: string;
   choice?: string;
   text: string;
-  confidence: 'Guessing' | 'Unsure' | 'Fairly sure' | 'Certain';
-  unclear?: string;
+  confidence: number;
 }
 
 export interface LessonFeedback {
