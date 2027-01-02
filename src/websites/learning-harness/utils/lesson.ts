@@ -10,6 +10,7 @@ export function toLesson({ lesson, response, comments }: LessonWithResponse): Le
     placementRound: lesson.placementRound ?? undefined,
     draft: (!response && lesson.draft) || undefined,
     purpose: lesson.purpose ?? undefined,
+    check: lesson.check ?? undefined,
     questions: response
       ? lesson.questions
       : lesson.questions.map((question) => ({ ...question, rightAnswer: undefined })),

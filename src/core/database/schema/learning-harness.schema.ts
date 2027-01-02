@@ -17,6 +17,7 @@ import type {
   CommentKind,
   LessonAnswer,
   LessonBlock,
+  LessonCheck,
   LessonCorrection,
   LessonFeedback,
   LessonPurpose,
@@ -107,6 +108,8 @@ export const lessons = pgTable(
     decision: text('decision').notNull(),
     // Model and prompt version that wrote the lesson, unset when written over MCP
     writtenBy: text('written_by'),
+    // What a second reader found before it was sent, unset on lessons nobody checked
+    check: jsonb('check').$type<LessonCheck>(),
     mapChange: jsonb('map_change').$type<MapChange>(),
     // Answers saved before the quiz is submitted
     draft: jsonb('draft').$type<QuizDraft>(),

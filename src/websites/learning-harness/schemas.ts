@@ -138,6 +138,13 @@ export const LessonSchema = z.object({
     feedback: LessonFeedbackSchema.optional(),
   }).optional(),
   draft: QuizDraftSchema.optional().describe('Answers saved but not yet submitted'),
+  check: z
+    .object({
+      problems: z.array(z.string()).describe('What the check before sending could not clear'),
+      sources: z.array(z.object({ title: z.string(), url: z.string() })),
+      rewrittenFor: z.array(z.string()).optional(),
+    })
+    .optional(),
   comments: z.array(LessonCommentSchema).describe('Oldest first'),
 });
 

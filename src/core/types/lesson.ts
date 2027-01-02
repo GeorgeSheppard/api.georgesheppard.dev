@@ -38,6 +38,14 @@ export interface LessonCorrection {
   was: string;
 }
 
+export interface LessonCheck {
+  /** What a rewrite could not fix, usually empty */
+  problems: string[];
+  sources: { title: string; url: string }[];
+  /** Why the first version was rewritten, unset when it passed */
+  rewrittenFor?: string[];
+}
+
 export type LessonPurpose = 'new-topic' | 'review' | 'apply';
 
 export interface Subject {

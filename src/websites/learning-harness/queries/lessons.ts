@@ -27,6 +27,7 @@ export type NewLesson = Pick<LessonRow, 'userId' | 'title' | 'body' | 'questions
       | 'purpose'
       | 'openingQuestions'
       | 'writtenBy'
+      | 'check'
       | 'mapChange'
     >
   >;

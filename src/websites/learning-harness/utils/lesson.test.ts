@@ -43,6 +43,7 @@ describe('toLesson', () => {
     mapChange: null,
     createdUtc: new Date(),
     emailedUtc: null,
+    check: null,
   };
 
   it('hides the right answer until the quiz is submitted', () => {

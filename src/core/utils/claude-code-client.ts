@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { z } from 'zod';
+import { logger } from '@core/telemetry/logger.js';
 
 const TIMEOUT_MS = 15 * 60 * 1000;
 
@@ -8,6 +9,8 @@ const ResultSchema = z.object({
   is_error: z.boolean(),
   result: z.string().optional(),
   structured_output: z.unknown().optional(),
+  num_turns: z.number().optional(),
+  total_cost_usd: z.number().optional().describe('What the run would cost at API prices'),
 });
 
 export interface StructuredPrompt<T extends z.ZodType> {
@@ -59,6 +62,9 @@ export class ClaudeCodeClient implements StructuredGenerator {
 
     const result = ResultSchema.parse(JSON.parse(stdout));
     if (result.is_error) throw new Error(`Claude Code failed: ${result.result}`);
+    logger.info(
+      `Claude Code run: ${result.num_turns} turns, worth $${result.total_cost_usd?.toFixed(2)} at API prices`
+    );
     return schema.parse(result.structured_output);
   }
 

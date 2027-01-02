@@ -4260,6 +4260,46 @@
                             ],
                             "description": "Answers saved but not yet submitted"
                           },
+                          "check": {
+                            "type": "object",
+                            "properties": {
+                              "problems": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "What the check before sending could not clear"
+                              },
+                              "sources": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "title": {
+                                      "type": "string"
+                                    },
+                                    "url": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "title",
+                                    "url"
+                                  ]
+                                }
+                              },
+                              "rewrittenFor": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "required": [
+                              "problems",
+                              "sources"
+                            ]
+                          },
                           "comments": {
                             "type": "array",
                             "items": {
@@ -4689,6 +4729,46 @@
                         "answers"
                       ],
                       "description": "Answers saved but not yet submitted"
+                    },
+                    "check": {
+                      "type": "object",
+                      "properties": {
+                        "problems": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "What the check before sending could not clear"
+                        },
+                        "sources": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "title": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "title",
+                              "url"
+                            ]
+                          }
+                        },
+                        "rewrittenFor": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "problems",
+                        "sources"
+                      ]
                     },
                     "comments": {
                       "type": "array",
@@ -5416,6 +5496,46 @@
                         "answers"
                       ],
                       "description": "Answers saved but not yet submitted"
+                    },
+                    "check": {
+                      "type": "object",
+                      "properties": {
+                        "problems": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "What the check before sending could not clear"
+                        },
+                        "sources": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "title": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "title",
+                              "url"
+                            ]
+                          }
+                        },
+                        "rewrittenFor": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "problems",
+                        "sources"
+                      ]
                     },
                     "comments": {
                       "type": "array",

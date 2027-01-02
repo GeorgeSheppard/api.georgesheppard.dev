@@ -5,16 +5,20 @@ import type { MapChange, Subject } from '@core/types/lesson.js';
 import type { StructuredGenerator } from '@core/utils/claude-code-client.js';
 import type { EmailClient } from '@core/utils/mailgun.js';
 import {
+  buildCheckPrompt,
   buildMarkingPrompt,
   buildNextLessonPrompt,
   buildPlacementPrompt,
   buildReplyPrompt,
   buildTopicQuizPrompt,
   buildUnitPrompt,
+  CHECK_PROMPT,
   LESSON_MODEL,
+  LessonCheckSchema,
   MARKING_PROMPT,
   MarkingSchema,
   NEXT_LESSON_PROMPT,
+  NextLesson,
   NextLessonSchema,
   PLACEMENT_PROMPT,
   PlacementQuizSchema,
@@ -77,7 +81,11 @@ const WRITTEN_BY = `${LESSON_MODEL} prompt-v${PROMPT_VERSION}`;
 
 type Db = DatabaseClient['db'];
 
-const forTutor = (row: LessonWithResponse) => ({ ...toLesson(row), draft: undefined });
+const forTutor = (row: LessonWithResponse) => ({
+  ...toLesson(row),
+  draft: undefined,
+  check: undefined,
+});
 
 export type LessonJobOutcome = 'delivered' | 'turned-off' | 'nothing-due' | 'waiting-for-answers';
 
@@ -196,12 +204,31 @@ async function writeLesson(
     plan = makePlan();
   }
 
-  const { lesson, mapChange } = await generator.generate({
-    model: LESSON_MODEL,
-    system: NEXT_LESSON_PROMPT,
-    prompt: buildNextLessonPrompt(plan, preferences, toTopicMap(map), history, now),
-    schema: NextLessonSchema,
-  });
+  const write = (rejected?: { lesson: NextLesson['lesson']; problems: string[] }) =>
+    generator.generate({
+      model: LESSON_MODEL,
+      system: NEXT_LESSON_PROMPT,
+      prompt: buildNextLessonPrompt(plan, preferences, toTopicMap(map), history, now, rejected),
+      schema: NextLessonSchema,
+    });
+  const checkLesson = (written: NextLesson) =>
+    generator.generate({
+      model: LESSON_MODEL,
+      system: CHECK_PROMPT,
+      prompt: buildCheckPrompt(plan, written.lesson, preferences, toTopicMap(map), history),
+      schema: LessonCheckSchema,
+    });
+
+  let written = await write();
+  let check = await checkLesson(written);
+  let rewrittenFor: string[] | undefined;
+  if (check.problems.length) {
+    rewrittenFor = check.problems;
+    written = await write({ lesson: written.lesson, problems: rewrittenFor });
+    // Sent even if problems remain, with a warning, so that a fussy check can't stop the lessons
+    check = await checkLesson(written);
+  }
+  const { lesson, mapChange } = written;
 
   const change = cleanMapChange(map, withSubject(mapChange, subject.name));
   await saveMapChange(db, userId, change);
@@ -222,6 +249,7 @@ async function writeLesson(
     subject: subject.name,
     extra: isExtra,
     purpose: plan.purpose,
+    check: { ...check, rewrittenFor },
     mapChange:
       change.topics.length + change.addLinks.length + change.removeLinks.length ? change : null,
     writtenBy: WRITTEN_BY,
