@@ -13,6 +13,7 @@ import { findDelivery } from '../../queries/delivery.js';
 
 const request: CreateLessonRequest = {
   title: 'Feedback & delay',
+  openingQuestions: ['What slows a loop?'],
   body: [
     { type: 'p', text: '<script>x</script>' },
     { type: 'li', text: 'one' },
@@ -49,6 +50,8 @@ describe('createLesson', () => {
     expect(email.to).toEqual(['learner@example.com']);
     expect(email.html).toContain('&lt;script&gt;');
     expect(email.html).toMatch(/<ul>\s*<li>one<\/li><li>two<\/li>\s*<\/ul>/);
+    expect(email.html.indexOf('What slows a loop?')).toBeLessThan(email.html.indexOf('&lt;script'));
+    expect(email.html).toContain('What slows a loop?');
     expect(email.html).toContain(`href="${quizUrl}"`);
     expect(email.html).toContain('<svg');
     expect(markLessonEmailed).toHaveBeenCalled();

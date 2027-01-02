@@ -17,9 +17,21 @@ import type {
   LessonAnswer,
   LessonBlock,
   LessonFeedback,
+  LessonPurpose,
   LessonQuestion,
   MapChange,
 } from '@core/types/lesson.js';
+
+// Topics that lead to one real task. At most one unit per learner is unfinished.
+export const units = pgTable('units', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: text('user_id').notNull(),
+  name: text('name').notNull(),
+  outcome: text('outcome').notNull(),
+  task: text('task').notNull(),
+  createdUtc: timestamp('created_utc', { mode: 'date', withTimezone: true }).notNull().defaultNow(),
+  finishedUtc: timestamp('finished_utc', { mode: 'date', withTimezone: true }),
+});
 
 export const topics = pgTable(
   'topics',
@@ -29,6 +41,7 @@ export const topics = pgTable(
     name: text('name').notNull(),
     summary: text('summary').notNull(),
     area: text('area').notNull(),
+    unitId: uuid('unit_id').references(() => units.id, { onDelete: 'set null' }),
     // Set when the learner asks for this topic, until a lesson or quiz on it is written
     lessonRequested: boolean('lesson_requested').notNull().default(false),
     quizRequested: boolean('quiz_requested').notNull().default(false),
@@ -71,7 +84,10 @@ export const lessons = pgTable(
     kind: text('kind').$type<'lesson' | 'quiz'>().notNull().default('lesson'),
     // Unset on lessons from before the topic map, or written over MCP
     topicId: text('topic_id'),
+    // Unset on quizzes, and on lessons from before the weekly pattern
+    purpose: text('purpose').$type<LessonPurpose>(),
     title: text('title').notNull(),
+    openingQuestions: jsonb('opening_questions').$type<string[]>().notNull().default([]),
     body: jsonb('body').$type<LessonBlock[]>().notNull(),
     questions: jsonb('questions').$type<LessonQuestion[]>().notNull(),
     // Why this lesson was chosen, kept so the choice can be evaluated later

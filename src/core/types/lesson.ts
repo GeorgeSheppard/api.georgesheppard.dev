@@ -7,6 +7,8 @@ export interface LessonQuestion {
   id: string;
   prompt: string;
   options?: string[];
+  topicIds?: string[];
+  rightAnswer?: string;
 }
 
 export interface LessonAnswer {
@@ -20,6 +22,8 @@ export interface LessonFeedback {
   overall: string;
   byQuestion: Record<string, string>;
 }
+
+export type LessonPurpose = 'new-topic' | 'review' | 'apply';
 
 export type AnswerResult = 'right' | 'partly' | 'wrong';
 

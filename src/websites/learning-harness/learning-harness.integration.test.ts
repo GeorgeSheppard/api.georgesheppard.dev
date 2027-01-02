@@ -140,8 +140,8 @@ describe('LearningHarness', () => {
     });
     expect(await (await call('learner', 'GET')).json()).toMatchObject({
       topics: [
-        { id: 'loops', status: 'new', ready: true, evidence: [] },
-        { id: 'delays', status: 'new', ready: false },
+        { id: 'loops', status: 'new', open: true, evidence: [] },
+        { id: 'delays', status: 'new', open: false },
       ],
       links: [{ from: 'loops', to: 'delays' }],
     });

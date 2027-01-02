@@ -3,15 +3,19 @@ import type { ContextWithUserId } from '@core/types/context.js';
 import { LessonBlockSchema, LessonQuestionSchema } from '../../schemas.js';
 import { deliverLesson } from '../../utils/deliver-lesson.js';
 
+export const UNIQUE_IDS = [
+  (questions: { id: string }[]) => new Set(questions.map(({ id }) => id)).size === questions.length,
+  { message: 'Question ids must be unique' },
+] as const;
+
 export const CreateLessonRequestSchema = z.object({
   title: z.string().min(1).max(200),
+  openingQuestions: z.array(z.string().min(1)).max(2).optional(),
   body: z.array(LessonBlockSchema).min(1),
   questions: z
     .array(LessonQuestionSchema)
     .min(1)
-    .refine((questions) => new Set(questions.map(({ id }) => id)).size === questions.length, {
-      message: 'Question ids must be unique',
-    }),
+    .refine(...UNIQUE_IDS),
   decision: z
     .string()
     .min(1)

@@ -3,7 +3,8 @@ import { z } from 'zod';
 export const LESSON_LEVELS = ['Too easy', 'About right', 'Too hard'] as const;
 
 export const ANSWER_RESULTS = ['right', 'partly', 'wrong'] as const;
-export const TOPIC_STATUSES = ['new', 'learning', 'solid'] as const;
+export const TOPIC_STATUSES = ['new', 'learning', 'ready', 'solid'] as const;
+export const LESSON_PURPOSES = ['new-topic', 'review', 'apply'] as const;
 
 export const LessonBlockSchema = z.object({
   type: z.enum(['p', 'h2', 'li']),
@@ -14,6 +15,12 @@ export const LessonQuestionSchema = z.object({
   id: z.string().regex(/^[a-z0-9]+$/),
   prompt: z.string().min(1),
   options: z.array(z.string().min(1)).min(2).optional(),
+  topicIds: z.array(z.string()).optional().describe('The topics it tests'),
+  rightAnswer: z
+    .string()
+    .min(1)
+    .optional()
+    .describe('What a right answer must contain. Hidden from the learner until they submit'),
 });
 
 // Answers used to have a worded confidence and a separate note on what was unclear
@@ -64,7 +71,9 @@ export const LessonSchema = z.object({
   id: z.string().uuid(),
   kind: z.enum(['lesson', 'quiz']).describe('A quiz has no body'),
   topicId: z.string().optional(),
+  purpose: z.enum(LESSON_PURPOSES).optional(),
   title: z.string(),
+  openingQuestions: z.array(z.string()).describe('To think about before reading'),
   body: z.array(LessonBlockSchema),
   questions: z.array(LessonQuestionSchema),
   decision: z.string(),
@@ -89,8 +98,11 @@ export const TopicSchema = z.object({
   area: z.string(),
   status: z
     .enum(TOPIC_STATUSES)
-    .describe('Worked out from the quiz answers; "new" until a lesson or answer touches it'),
-  ready: z.boolean().describe('Not solid yet, and everything it builds on is solid'),
+    .describe(
+      'Worked out from quiz answers: "ready" when right once with confidence, "solid" when right again at least a week later'
+    ),
+  open: z.boolean().describe('Can be taught: everything it builds on has been answered right once'),
+  reviewDueUtc: z.string().optional().describe('When to ask about it again'),
   lessonRequested: z.boolean(),
   quizRequested: z.boolean().describe('A quiz is being written'),
   openQuizId: z.string().uuid().optional().describe('A written quiz waiting for answers'),
@@ -107,9 +119,17 @@ export const TopicSchema = z.object({
     .describe('What quiz answers showed, oldest first'),
 });
 
+export const UnitSchema = z.object({
+  name: z.string(),
+  outcome: z.string().describe('What the learner will be able to do'),
+  task: z.string().describe('The real task the unit ends in'),
+  topicIds: z.array(z.string()),
+});
+
 export const TopicMapSchema = z.object({
   topics: z.array(TopicSchema),
   links: z.array(TopicLinkSchema),
+  unit: UnitSchema.optional().describe('The unfinished unit'),
 });
 
 export type Topic = z.infer<typeof TopicSchema>;
