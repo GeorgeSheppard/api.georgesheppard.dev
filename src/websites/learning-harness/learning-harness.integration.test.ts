@@ -7,13 +7,13 @@ import { lessonDelivery, lessons, topics } from '@core/database/schema/index.js'
 import type { ContextWithUserId } from '@core/types/context.js';
 import { saveMapChange } from './queries/topics.js';
 import { findDelivery, startDelivery } from './queries/delivery.js';
-import { insertLesson, insertLessonResponse } from './queries/lessons.js';
-import { createLesson } from './endpoints/create-lesson/create-lesson.js';
+import { insertLesson, insertLessonResponse, updateLessonFeedback } from './queries/lessons.js';
 import { getLessonHistory } from './endpoints/get-lesson-history/get-lesson-history.js';
 import { submitResponse } from './endpoints/submit-response/submit-response.js';
-import { saveLessonFeedback } from './endpoints/save-lesson-feedback/save-lesson-feedback.js';
+import { deliverLesson } from './utils/deliver-lesson.js';
 
-const request = {
+const lesson = {
+  userId: 'test-learner',
   title: 'Feedback and delay',
   body: [{ type: 'p' as const, text: 'Late information makes loops swing.' }],
   questions: [
@@ -48,26 +48,21 @@ describe('LearningHarness', () => {
         userId,
         databaseClient: dbClient,
         queueClient,
-        emailClient: createMockEmailClient(),
       });
 
-    await startDelivery(dbClient.db, 'test-learner', 'learner@example.com');
-    const { lessonId, emailed } = await createLesson(c(), request);
-    expect(emailed).toBe(true);
+    const { db } = dbClient;
+    await startDelivery(db, 'test-learner', 'learner@example.com');
+    await deliverLesson(db, createMockEmailClient(), lesson);
+    const [{ id }] = (await getLessonHistory(c(), { limit: 1 })).lessons;
 
     const feedback = { overall: 'Good instinct.', byQuestion: { q2: 'Yes, and damping is next.' } };
-    expect((await saveLessonFeedback(c(), { lessonId, feedback })).success).toBe(false);
-
-    expect((await submitResponse(c(), lessonId, response)).status).toBe(204);
-    expect((await saveLessonFeedback(c('someone-else'), { lessonId, feedback })).success).toBe(
-      false
-    );
-    expect((await saveLessonFeedback(c(), { lessonId, feedback })).success).toBe(true);
+    expect((await submitResponse(c(), id, response)).status).toBe(204);
+    await updateLessonFeedback(db, id, feedback);
 
     const history = await getLessonHistory(c(), { limit: 10 });
     expect(history.lessons).toHaveLength(1);
     expect(history.lessons[0]).toMatchObject({
-      id: lessonId,
+      id,
       decision: 'First lesson',
       emailed: true,
       response: { ...response, feedback },
@@ -77,12 +72,7 @@ describe('LearningHarness', () => {
 
   test('serves the website endpoints to the owner only', async ({ dbClient, queueClient }) => {
     const app = await createTestApp({ databaseClient: dbClient, queueClient });
-    const c = createMockContext<ContextWithUserId>({
-      userId: 'test-learner',
-      databaseClient: dbClient,
-      emailClient: createMockEmailClient(),
-    });
-    const { lessonId } = await createLesson(c, request);
+    const { id } = await insertLesson(dbClient.db, lesson);
     const call = async (userId: string, method: string, path: string, body?: unknown) =>
       app.request(`/learning-harness${path}`, {
         method,
@@ -93,7 +83,7 @@ describe('LearningHarness', () => {
         body: body ? JSON.stringify(body) : undefined,
       });
 
-    const path = `/lessons/${lessonId}`;
+    const path = `/lessons/${id}`;
 
     expect((await app.request(`/learning-harness${path}`)).status).toBe(401);
     expect((await call('someone-else', 'GET', path)).status).toBe(404);
@@ -132,7 +122,7 @@ describe('LearningHarness', () => {
     expect(await commented.json()).toMatchObject({ comments: [unclear] });
 
     const list = await call('test-learner', 'GET', '/lessons?limit=5');
-    expect(await list.json()).toMatchObject({ lessons: [{ id: lessonId, response }] });
+    expect(await list.json()).toMatchObject({ lessons: [{ id, response }] });
 
     const preferences = {
       topics: 'Agent evaluation',

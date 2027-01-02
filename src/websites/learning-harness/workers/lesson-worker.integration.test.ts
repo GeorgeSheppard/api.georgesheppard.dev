@@ -15,24 +15,14 @@ import {
 } from '@core/database/schema/index.js';
 import type { Subject } from '@core/types/lesson.js';
 import type { StructuredPrompt } from '@core/utils/claude-code-client.js';
-import {
-  CHECK_PROMPT,
-  DRAW_PROMPT,
-  LOOK_PROMPT,
-  LessonCheck,
-  Marking,
-  MARKING_PROMPT,
-  NEXT_LESSON_PROMPT,
-  NextLesson,
-  PLACEMENT_PROMPT,
-  PlacementQuiz,
-  Reply,
-  REPLY_PROMPT,
-  TOPIC_QUIZ_PROMPT,
-  TopicQuiz,
-  UNIT_PROMPT,
-  UnitPlan,
-} from '../agent/prompt.js';
+import { CHECK_PROMPT, LessonCheck } from '../agent/check-lesson.js';
+import { DRAW_PROMPT, LOOK_PROMPT } from '../agent/draw-diagram.js';
+import { Marking, MARKING_PROMPT } from '../agent/mark-quizzes.js';
+import { UNIT_PROMPT, UnitPlan } from '../agent/plan-unit.js';
+import { Reply, REPLY_PROMPT } from '../agent/reply-to-comments.js';
+import { LESSON_PROMPT, WrittenLesson } from '../agent/write-lesson.js';
+import { PLACEMENT_PROMPT, PlacementQuiz } from '../agent/write-placement-quizzes.js';
+import { TOPIC_QUIZ_PROMPT, TopicQuiz } from '../agent/write-topic-quizzes.js';
 import {
   findDelivery,
   setExtraLessonRequested,
@@ -74,7 +64,7 @@ const startingMap = {
   topics: ['base-rates', 'selection'].map((id) => ({ ...topic(id), subject: 'Evidence' })),
   addLinks: [{ from: 'base-rates', to: 'selection' }],
 };
-const nextLesson: NextLesson = {
+const nextLesson: WrittenLesson = {
   lesson: {
     ...lesson,
     topicId: 'base-rates',
@@ -112,7 +102,7 @@ function tutor(
   output: {
     unit?: UnitPlan;
     marks?: Marking['marks'];
-    next?: NextLesson;
+    next?: WrittenLesson;
     quiz?: TopicQuiz;
     placement?: PlacementQuiz;
     replies?: Reply['replies'];
@@ -125,7 +115,7 @@ function tutor(
     [REPLY_PROMPT, { replies: output.replies ?? [] }],
     [MARKING_PROMPT, { marks: output.marks ?? [] }],
     [UNIT_PROMPT, output.unit ?? unitPlan],
-    [NEXT_LESSON_PROMPT, output.next ?? nextLesson],
+    [LESSON_PROMPT, output.next ?? nextLesson],
     [TOPIC_QUIZ_PROMPT, output.quiz],
     [PLACEMENT_PROMPT, output.placement],
   ]);
@@ -205,7 +195,7 @@ describe('processLessonJob', () => {
     expect(await processLessonJob(dbClient, emailClient, generator)).toBe('delivered');
     expect(emailClient.sendHtmlEmail).toHaveBeenCalledOnce();
 
-    expect(promptsFor(NEXT_LESSON_PROMPT)).toMatchObject([
+    expect(promptsFor(LESSON_PROMPT)).toMatchObject([
       {
         plan: { purpose: 'review', reviewTopicIds: ['base-rates'] },
         preferences: { minutesPerLesson: 10 },
@@ -310,11 +300,11 @@ describe('processLessonJob', () => {
     expect(passed.promptsFor(CHECK_PROMPT)).toMatchObject([
       { words: 18, topics: [{ name: 'base-rates' }], earlierLessons: [] },
     ]);
-    expect(passed.promptsFor(NEXT_LESSON_PROMPT)).toHaveLength(1);
+    expect(passed.promptsFor(LESSON_PROMPT)).toHaveLength(1);
     expect(passed.check).toEqual({ problems: [], sources });
 
     const fixed = await run([{ problems: ['Wrong date'], sources: [] }]);
-    expect(fixed.promptsFor(NEXT_LESSON_PROMPT)).toMatchObject([
+    expect(fixed.promptsFor(LESSON_PROMPT)).toMatchObject([
       {},
       { rejected: { lesson: { title: 'Base rates' }, problems: ['Wrong date'] } },
     ]);
@@ -325,7 +315,7 @@ describe('processLessonJob', () => {
       { problems: ['Wrong date'], sources: [] },
       { problems: ['Still wrong'], sources: [] },
     ]);
-    expect(unfixed.promptsFor(NEXT_LESSON_PROMPT)).toHaveLength(2);
+    expect(unfixed.promptsFor(LESSON_PROMPT)).toHaveLength(2);
     expect(unfixed.check?.problems).toEqual(['Still wrong']);
     expect(unfixed.html).toContain('Still wrong');
   });
@@ -395,7 +385,7 @@ describe('processLessonJob', () => {
     const unit = { ...unitPlan.unit, topicIds: ['base-rates'] };
     const first = tutor({ unit: { unit, mapChange: noChange } });
     await run(first);
-    expect(first.promptsFor(NEXT_LESSON_PROMPT)).toMatchObject([
+    expect(first.promptsFor(LESSON_PROMPT)).toMatchObject([
       { plan: { purpose: 'new-topic', topicIds: ['base-rates'], subject: 'Evidence' } },
     ]);
 
@@ -404,7 +394,7 @@ describe('processLessonJob', () => {
     const second = tutor({ marks: [mark(taught.id)] });
     await run(second);
     expect(second.promptsFor(UNIT_PROMPT)).toEqual([]);
-    expect(second.promptsFor(NEXT_LESSON_PROMPT)).toMatchObject([
+    expect(second.promptsFor(LESSON_PROMPT)).toMatchObject([
       { plan: { purpose: 'apply', topicIds: ['base-rates'], finishesUnitId: expect.any(String) } },
     ]);
     expect((await findMap(dbClient)).units).toEqual([]);
@@ -435,7 +425,7 @@ describe('processLessonJob', () => {
     expect(promptsFor(UNIT_PROMPT)).toMatchObject([
       { subject: 'Chess', size: 'three to five topics' },
     ]);
-    expect(promptsFor(NEXT_LESSON_PROMPT)).toMatchObject([
+    expect(promptsFor(LESSON_PROMPT)).toMatchObject([
       { plan: { subject: 'Chess', topicIds: ['forks'] } },
     ]);
     const { topics: onMap, units } = await findMap(dbClient);
@@ -466,7 +456,7 @@ describe('processLessonJob', () => {
     expect(first.promptsFor(PLACEMENT_PROMPT)).toMatchObject([
       { subject: 'Maths', round: 1, map: { topics: [], topicsInOtherSubjects: [{}, {}] } },
     ]);
-    expect(first.promptsFor(NEXT_LESSON_PROMPT)).toMatchObject([{ plan: { subject: 'Evidence' } }]);
+    expect(first.promptsFor(LESSON_PROMPT)).toMatchObject([{ plan: { subject: 'Evidence' } }]);
     expect(await db.select().from(placementRequests)).toEqual([]);
     const [{ subject, round, quiz }] = await findOpenPlacements(db, userId);
     expect({ subject, round }).toEqual({ subject: 'Maths', round: 1 });
@@ -536,7 +526,7 @@ describe('processLessonJob', () => {
     const run = () => processLessonJob(dbClient, emailClient, generator);
     expect(await run()).toBe('delivered');
     expect(emailClient.sendHtmlEmail).toHaveBeenCalledTimes(2);
-    expect(promptsFor(NEXT_LESSON_PROMPT).map(({ plan }) => plan.subject)).toEqual([
+    expect(promptsFor(LESSON_PROMPT).map(({ plan }) => plan.subject)).toEqual([
       'Evidence',
       'Chess',
     ]);
@@ -565,7 +555,7 @@ describe('processLessonJob', () => {
     const [oldest] = await Promise.all([3, 2, 1].map((d) => storeLesson(dbClient, daysAgo(d))));
     await insertLesson(dbClient.db, { ...lesson, userId, kind: 'quiz', body: [] });
     expect(await run()).toBe('waiting-for-answers');
-    expect(promptsFor(NEXT_LESSON_PROMPT)).toEqual([]);
+    expect(promptsFor(LESSON_PROMPT)).toEqual([]);
 
     await insertLessonResponse(dbClient.db, oldest, { answers });
     await stopDelivery(dbClient.db, userId);

@@ -25,40 +25,16 @@ export const LessonQuestionSchema = z.object({
     .describe('What a right answer must contain. Hidden from the learner until they submit'),
 });
 
-// Answers used to have a worded confidence and a separate note on what was unclear
-const WORDED_CONFIDENCE = { Guessing: 10, Unsure: 40, 'Fairly sure': 75, Certain: 100 } as const;
-const WordedAnswerSchema = z.object({
+export const LessonAnswerSchema = z.object({
   questionId: z.string(),
   choice: z.string().optional(),
-  text: z.string(),
-  confidence: z.enum(['Guessing', 'Unsure', 'Fairly sure', 'Certain']),
-  unclear: z.string().optional(),
+  text: z.string().max(10_100).describe("The learner's thinking, or their whole answer"),
+  confidence: z.number().int().min(0).max(100).describe('Percentage'),
+  notKnown: z
+    .boolean()
+    .optional()
+    .describe('Has not learned this yet, in place of an answer. Only in a placement quiz'),
 });
-
-function upgradeAnswer(answer: unknown): unknown {
-  const worded = WordedAnswerSchema.safeParse(answer);
-  if (!worded.success) return answer;
-  const { text, confidence, unclear, ...rest } = worded.data;
-  return {
-    ...rest,
-    text: [text, unclear && `Unclear: ${unclear}`].filter(Boolean).join('\n\n'),
-    confidence: WORDED_CONFIDENCE[confidence],
-  };
-}
-
-export const LessonAnswerSchema = z.preprocess(
-  upgradeAnswer,
-  z.object({
-    questionId: z.string(),
-    choice: z.string().optional(),
-    text: z.string().max(10_100).describe("The learner's thinking, or their whole answer"),
-    confidence: z.number().int().min(0).max(100).describe('Percentage'),
-    notKnown: z
-      .boolean()
-      .optional()
-      .describe('Has not learned this yet, in place of an answer. Only in a placement quiz'),
-  })
-);
 
 const QUIZ_COMMENTS = {
   level: z.enum(LESSON_LEVELS).optional(),
