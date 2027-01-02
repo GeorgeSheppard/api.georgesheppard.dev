@@ -175,20 +175,8 @@ export async function insertLessonResponse(
 
 export async function updateLessonFeedback(
   db: Db,
-  userId: string,
   lessonId: string,
   feedback: LessonFeedback
-): Promise<boolean> {
-  const [owned] = await db
-    .select({ id: lessons.id })
-    .from(lessons)
-    .where(and(eq(lessons.id, lessonId), eq(lessons.userId, userId)));
-  if (!owned) return false;
-
-  const rows = await db
-    .update(lessonResponses)
-    .set({ feedback })
-    .where(eq(lessonResponses.lessonId, lessonId))
-    .returning({ lessonId: lessonResponses.lessonId });
-  return rows.length > 0;
+): Promise<void> {
+  await db.update(lessonResponses).set({ feedback }).where(eq(lessonResponses.lessonId, lessonId));
 }

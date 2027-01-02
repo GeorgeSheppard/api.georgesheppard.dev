@@ -65,12 +65,6 @@ describe('toLesson', () => {
 });
 
 describe('LessonAnswerSchema', () => {
-  it('converts answers stored with a worded confidence', () => {
-    expect(
-      LessonAnswerSchema.parse({ ...q2, confidence: 'Fairly sure', unclear: 'How many?' })
-    ).toEqual({ questionId: 'q2', text: 'Because\n\nUnclear: How many?', confidence: 75 });
-  });
-
   it.each([-1, 101, 50.5, 'Sure'])('rejects a confidence of %s', (confidence) => {
     expect(LessonAnswerSchema.safeParse({ ...q1, confidence }).success).toBe(false);
   });

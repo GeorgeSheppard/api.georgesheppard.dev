@@ -1,11 +1,11 @@
 import { z } from 'zod';
-import { CreateLessonRequestSchema, UNIQUE_IDS } from '../endpoints/create-lesson/create-lesson.js';
-import { SaveLessonFeedbackRequestSchema } from '../endpoints/save-lesson-feedback/save-lesson-feedback.js';
 import type { Preferences } from '../endpoints/preferences/preferences.js';
 import type { UnitRow } from '../queries/topics.js';
 import {
   ANSWER_RESULTS,
   Lesson,
+  LessonBlockSchema,
+  LessonFeedbackSchema,
   LessonQuestionSchema,
   Topic,
   TopicLinkSchema,
@@ -37,7 +37,9 @@ const NewTopicSchema = z.object({
 
 export const MarkingSchema = z.object({
   marks: z.array(
-    SaveLessonFeedbackRequestSchema.extend({
+    z.object({
+      lessonId: z.string().uuid(),
+      feedback: LessonFeedbackSchema,
       evidence: z.array(
         z.object({
           questionId: z.string(),
@@ -103,13 +105,32 @@ export const UnitPlanSchema = z.object({
 
 const QuizQuestionSchema = LessonQuestionSchema.required({ rightAnswer: true });
 
+const UNIQUE_IDS = [
+  (questions: { id: string }[]) => new Set(questions.map(({ id }) => id)).size === questions.length,
+  { message: 'Question ids must be unique' },
+] as const;
+
+const title = z.string().min(1).max(200);
+const decision = z
+  .string()
+  .min(1)
+  .describe('Why this lesson was chosen, citing the earlier answers it builds on');
+
 export const NextLessonSchema = z.object({
-  lesson: CreateLessonRequestSchema.extend({
+  lesson: z.object({
+    title,
+    openingQuestions: z.array(z.string().min(1)).max(2),
+    body: z.array(LessonBlockSchema).min(1),
+    questions: z
+      .array(QuizQuestionSchema.required({ topicIds: true }))
+      .min(1)
+      .max(4)
+      .refine(...UNIQUE_IDS),
+    decision,
     topicId: z
       .string()
       .optional()
       .describe('The one topic it teaches or repairs. Leave out when applying several'),
-    openingQuestions: z.array(z.string().min(1)).max(2),
     diagram: z
       .object({
         afterBlock: z.number().int().min(0).describe('The part of "body" it follows, from 0'),
@@ -117,11 +138,6 @@ export const NextLessonSchema = z.object({
       })
       .optional()
       .describe('Leave out unless a picture explains something better than words'),
-    questions: z
-      .array(QuizQuestionSchema.required({ topicIds: true }))
-      .min(1)
-      .max(4)
-      .refine(...UNIQUE_IDS),
   }),
   mapChange: MapChangeSchema,
 });
@@ -138,20 +154,18 @@ export const LookSchema = z.object({
     .describe('What must change, usually nothing'),
 });
 
-export const TopicQuizSchema = CreateLessonRequestSchema.pick({
-  title: true,
-  decision: true,
-}).extend({
+export const TopicQuizSchema = z.object({
+  title,
+  decision,
   questions: z
     .array(QuizQuestionSchema.omit({ topicIds: true }))
     .min(1)
     .refine(...UNIQUE_IDS),
 });
 
-export const PlacementQuizSchema = CreateLessonRequestSchema.pick({
-  title: true,
-  decision: true,
-}).extend({
+export const PlacementQuizSchema = z.object({
+  title,
+  decision,
   mapChange: MapChangeSchema.extend({
     topics: z.array(NewTopicSchema).max(25).describe('Topics the subject is missing'),
   }),

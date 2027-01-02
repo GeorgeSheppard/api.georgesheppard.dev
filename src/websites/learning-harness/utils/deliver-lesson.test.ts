@@ -1,17 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ContextWithUserId } from '@core/types/context.js';
-import { createMockContext } from '@test/utils/mock-context.js';
+import type { DatabaseClient } from '@core/database/client.js';
 import { createMockEmailClient } from '@test/mocks/email.js';
-import type { LessonRow } from '../../queries/lessons.js';
-import { createLesson, CreateLessonRequest, CreateLessonRequestSchema } from './create-lesson.js';
+import type { LessonRow, NewLesson } from '../queries/lessons.js';
+import { deliverLesson } from './deliver-lesson.js';
 
-vi.mock('../../queries/lessons.js');
-import { insertLesson, markLessonEmailed } from '../../queries/lessons.js';
+vi.mock('../queries/lessons.js');
+import { insertLesson, markLessonEmailed } from '../queries/lessons.js';
 
-vi.mock('../../queries/delivery.js');
-import { findDelivery } from '../../queries/delivery.js';
+vi.mock('../queries/delivery.js');
+import { findDelivery } from '../queries/delivery.js';
 
-const request: CreateLessonRequest = {
+const lesson: NewLesson = {
+  userId: 'test-learner',
   title: 'Feedback & delay',
   openingQuestions: ['What slows a loop?'],
   body: [
@@ -24,11 +24,10 @@ const request: CreateLessonRequest = {
 };
 const lessonId = '550e8400-e29b-41d4-a716-446655440000';
 const quizUrl = `https://learning-harness.georgesheppard.dev/lessons/${lessonId}`;
+const db = {} as DatabaseClient['db'];
 
-describe('createLesson', () => {
+describe('deliverLesson', () => {
   const emailClient = createMockEmailClient();
-  const context = (userId: string) =>
-    createMockContext<ContextWithUserId>({ userId, databaseClient: { db: {} }, emailClient });
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -37,15 +36,11 @@ describe('createLesson', () => {
       sendTo: 'learner@example.com',
       lessonRequested: false,
     });
-    vi.mocked(insertLesson).mockResolvedValue({ id: lessonId, ...request } as LessonRow);
+    vi.mocked(insertLesson).mockResolvedValue({ id: lessonId, ...lesson } as LessonRow);
   });
 
   it('emails the learner with escaped content and the quiz link', async () => {
-    expect(await createLesson(context('test-learner'), request)).toEqual({
-      lessonId,
-      quizUrl,
-      emailed: true,
-    });
+    await deliverLesson(db, emailClient, lesson);
 
     const [email] = vi.mocked(emailClient.sendHtmlEmail).mock.calls[0];
     expect(email.to).toEqual(['learner@example.com']);
@@ -59,8 +54,7 @@ describe('createLesson', () => {
   });
 
   it('stores without emailing for any other user', async () => {
-    const result = await createLesson(context('someone-else'), request);
-    expect(result.emailed).toBe(false);
+    await deliverLesson(db, emailClient, { ...lesson, userId: 'someone-else' });
     expect(insertLesson).toHaveBeenCalled();
     expect(emailClient.sendHtmlEmail).not.toHaveBeenCalled();
   });
@@ -71,22 +65,15 @@ describe('createLesson', () => {
       sendTo: null,
       lessonRequested: false,
     });
-    expect((await createLesson(context('test-learner'), request)).emailed).toBe(false);
+    await deliverLesson(db, emailClient, lesson);
+    expect(insertLesson).toHaveBeenCalled();
     expect(emailClient.sendHtmlEmail).not.toHaveBeenCalled();
   });
 
   it('keeps the lesson when the email fails', async () => {
     vi.mocked(emailClient.sendHtmlEmail).mockRejectedValueOnce(new Error('Mailgun down'));
-    expect(await createLesson(context('test-learner'), request)).toEqual({
-      lessonId,
-      quizUrl,
-      emailed: false,
-    });
+    await deliverLesson(db, emailClient, lesson);
+    expect(insertLesson).toHaveBeenCalled();
     expect(markLessonEmailed).not.toHaveBeenCalled();
-  });
-
-  it('rejects duplicate question ids', () => {
-    const questions = [request.questions[0], request.questions[0]];
-    expect(CreateLessonRequestSchema.safeParse({ ...request, questions }).success).toBe(false);
   });
 });

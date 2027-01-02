@@ -6,26 +6,19 @@ import { findDelivery } from '../queries/delivery.js';
 import { insertLesson, markLessonEmailed, NewLesson } from '../queries/lessons.js';
 import { diagramFilename, renderLessonEmail } from '../views/lesson-email.js';
 
-export interface DeliveredLesson {
-  lessonId: string;
-  quizUrl: string;
-  emailed: boolean;
-}
-
 export async function deliverLesson(
   db: DatabaseClient['db'],
   emailClient: EmailClient,
   newLesson: NewLesson
-): Promise<DeliveredLesson> {
+): Promise<void> {
   const lesson = await insertLesson(db, newLesson);
   const quizUrl = new URL(`/lessons/${lesson.id}`, config.LEARNING_HARNESS_WEBSITE_URL).href;
-  const stored = { lessonId: lesson.id, quizUrl, emailed: false };
 
-  // Anyone with an account can store a lesson, so only the learner triggers email
+  // Lessons may have been turned off while this one was written
   const delivery = await findDelivery(db);
   if (!delivery?.sendTo || delivery.userId !== newLesson.userId) {
     logger.info(`Lesson ${lesson.id} stored without email: delivery is off for ${lesson.userId}`);
-    return stored;
+    return;
   }
 
   try {
@@ -40,9 +33,8 @@ export async function deliverLesson(
     });
   } catch (error) {
     logger.error(`Failed to email lesson ${lesson.id}:`, error);
-    return stored;
+    return;
   }
 
   await markLessonEmailed(db, lesson.id);
-  return { ...stored, emailed: true };
 }

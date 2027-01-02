@@ -326,7 +326,7 @@ async function markQuizzes(db: Db, generator: StructuredGenerator, userId: strin
       const quiz = toMark.find(({ id }) => id === lessonId);
       if (!quiz?.response) continue;
       const { answers } = quiz.response;
-      await updateLessonFeedback(tx, userId, lessonId, feedback);
+      await updateLessonFeedback(tx, lessonId, feedback);
 
       await insertEvidence(
         tx,
