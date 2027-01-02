@@ -22,6 +22,8 @@ import { updateTopic } from './endpoints/update-topic/update-topic.js';
 import { TopicMapSchema } from './schemas.js';
 import { getLesson } from './endpoints/get-lesson/get-lesson.js';
 import { requestLesson } from './endpoints/request-lesson/request-lesson.js';
+import { requestPlacement } from './endpoints/request-placement/request-placement.js';
+import { saveDraft } from './endpoints/save-draft/save-draft.js';
 import { submitResponse } from './endpoints/submit-response/submit-response.js';
 import {
   getPreferences,
@@ -36,6 +38,8 @@ import {
   getTopicMapRoute,
   listLessonsRoute,
   requestLessonRoute,
+  requestPlacementRoute,
+  saveDraftRoute,
   submitResponseRoute,
   turnOffDeliveryRoute,
   turnOnDeliveryRoute,
@@ -109,6 +113,24 @@ export function registerRoutes(app: OpenAPIHono) {
       case 409:
         return c.json(result.body, 409);
     }
+  });
+
+  app.openapi(saveDraftRoute, async (c) => {
+    const { id } = c.req.valid('param');
+    const result = await saveDraft(c as ContextWithUserId, id, c.req.valid('json'));
+    switch (result.status) {
+      case 204:
+        return c.body(null, 204);
+      case 404:
+        return c.json(result.body, 404);
+      case 409:
+        return c.json(result.body, 409);
+    }
+  });
+
+  app.openapi(requestPlacementRoute, async (c) => {
+    const requested = await requestPlacement(c as ContextWithUserId, c.req.valid('json').subject);
+    return requested ? c.body(null, 202) : c.json({ error: 'Subject not found' }, 404);
   });
 
   app.openapi(getPreferencesRoute, async (c) =>

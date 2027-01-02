@@ -10,6 +10,7 @@ import {
   lessonDelivery,
   lessonResponses,
   lessons,
+  placementRequests,
   topics,
   units,
 } from '@core/database/schema/index.js';
@@ -21,6 +22,8 @@ import {
   MARKING_PROMPT,
   NEXT_LESSON_PROMPT,
   NextLesson,
+  PLACEMENT_PROMPT,
+  PlacementQuiz,
   TOPIC_QUIZ_PROMPT,
   TopicQuiz,
   UNIT_PROMPT,
@@ -28,6 +31,7 @@ import {
 } from '../agent/prompt.js';
 import { setExtraLessonRequested, startDelivery, stopDelivery } from '../queries/delivery.js';
 import { findLessonHistory, insertLesson, insertLessonResponse } from '../queries/lessons.js';
+import { findOpenPlacements, requestPlacement } from '../queries/placement.js';
 import { upsertPreferences } from '../queries/preferences.js';
 import { findStoredMap, requestQuiz, setLessonRequested } from '../queries/topics.js';
 import { toTopicMap } from '../utils/topic-map.js';
@@ -90,6 +94,7 @@ function tutor(
     marks?: Marking['marks'];
     next?: NextLesson;
     quiz?: TopicQuiz;
+    placement?: PlacementQuiz;
   } = {}
 ) {
   const replies = new Map<string, unknown>([
@@ -98,6 +103,7 @@ function tutor(
     [UNIT_PROMPT, output.unit ?? unitPlan],
     [NEXT_LESSON_PROMPT, output.next ?? nextLesson],
     [TOPIC_QUIZ_PROMPT, output.quiz],
+    [PLACEMENT_PROMPT, output.placement],
   ]);
   const generate = vi.fn(async ({ system }: StructuredPrompt<never>) => replies.get(system));
   const promptsFor = (system: string) =>
@@ -266,6 +272,82 @@ describe('processLessonJob', () => {
     const { topics: onMap, units } = await findMap(dbClient);
     expect(onMap.find(({ id }) => id === 'forks')?.area).toBe('Chess');
     expect(units).toMatchObject([{ area: 'Chess', topicIds: ['forks'] }]);
+  });
+
+  test('places the learner in a subject before teaching it', async ({ dbClient }) => {
+    const { db } = dbClient;
+    await upsertPreferences(db, userId, {
+      topics: '',
+      avoid: '',
+      minutesPerLesson: 10,
+      subjects: [
+        { name: 'Evidence', frequency: 'rarely' },
+        { name: 'Maths', frequency: 'often', background: 'Physics degree, years ago' },
+      ],
+    });
+    await requestPlacement(db, userId, ['Maths', 'Removed since']);
+    const question = { prompt: 'Why?', rightAnswer: 'Because' };
+    const first = tutor({
+      placement: {
+        title: 'Maths',
+        decision: 'Expects good foundations',
+        questions: [
+          { ...question, id: 'q1', topicIds: ['algebra', 'calculus', 'not-on-the-map'] },
+          { ...question, id: 'q2', topicIds: ['tensors'] },
+        ],
+        mapChange: { ...noChange, topics: ['algebra', 'calculus', 'tensors'].map(topic) },
+      },
+    });
+    await processLessonJob(dbClient, createMockEmailClient(), first.generator);
+
+    expect(first.promptsFor(PLACEMENT_PROMPT)).toMatchObject([
+      { subject: 'Maths', preferences: { subjects: [{}, { background: expect.any(String) }] } },
+    ]);
+    expect(first.promptsFor(NEXT_LESSON_PROMPT)).toMatchObject([{ plan: { subject: 'Evidence' } }]);
+    expect(await db.select().from(placementRequests)).toEqual([]);
+    const [{ subject, quiz }] = await findOpenPlacements(db, userId);
+    expect(subject).toBe('Maths');
+
+    // Answered after it has dropped out of the recent lessons
+    await db
+      .update(lessons)
+      .set({ createdUtc: daysAgo(60) })
+      .where(eq(lessons.id, quiz!.id));
+    await Promise.all(Array.from({ length: 20 }, (_, i) => storeLesson(dbClient, daysAgo(i + 2))));
+    await insertLessonResponse(db, quiz!.id, {
+      answers: [
+        { questionId: 'q1', text: 'Worked out', confidence: 80 },
+        { questionId: 'q2', text: '', confidence: 0, notKnown: true },
+      ],
+    });
+    const evidence = (questionId: string, topicId: string, result: 'right' | 'wrong') => ({
+      questionId,
+      topicId,
+      result,
+      note: 'Noted',
+    });
+    const second = tutor({
+      marks: [
+        {
+          lessonId: quiz!.id,
+          feedback: { overall: 'Good', byQuestion: {} },
+          evidence: [
+            evidence('q1', 'algebra', 'right'),
+            evidence('q1', 'calculus', 'wrong'),
+            evidence('q2', 'tensors', 'wrong'),
+          ],
+        },
+      ],
+    });
+    await processLessonJob(dbClient, createMockEmailClient(), second.generator);
+    await db.delete(learnerPreferences);
+
+    const maths = (await findMap(dbClient)).topics.filter(({ area }) => area === 'Maths');
+    expect(Object.fromEntries(maths.map(({ id, status }) => [id, status]))).toEqual({
+      algebra: 'ready',
+      calculus: 'learning',
+      tensors: 'new',
+    });
   });
 
   test('sends one lesson a day and waits after three unanswered', async ({ dbClient }) => {

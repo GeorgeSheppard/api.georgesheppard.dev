@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import { enqueueLessonJob } from '@core/queue/client.js';
 import type { ContextWithUserId } from '@core/types/context.js';
+import { findOpenPlacements, requestPlacement } from '../../queries/placement.js';
 import { findPreferences, upsertPreferences } from '../../queries/preferences.js';
 import { findAreas } from '../../queries/topics.js';
 import { FREQUENCIES } from '../../schemas.js';
@@ -10,6 +12,11 @@ const SubjectSchema = z.object({
   frequency: z
     .enum(FREQUENCIES)
     .describe('Its share of new topics. Learned topics are still reviewed while it is paused'),
+  background: z
+    .string()
+    .max(2000)
+    .optional()
+    .describe('What the learner already knows of it, in their words'),
 });
 
 const SubjectsSchema = z
@@ -27,6 +34,8 @@ export const PreferencesSchema = z.object({
     .array(
       SubjectSchema.extend({
         onMap: z.boolean().optional().describe('Has topics, so it can be paused but not removed'),
+        quizRequested: z.boolean().optional().describe('A placement quiz is being written'),
+        openQuizId: z.string().uuid().optional().describe('A placement quiz to answer'),
       })
     )
     .describe('The areas of the topic map, and any the learner has added'),
@@ -49,14 +58,23 @@ export const DEFAULT_PREFERENCES: Preferences = {
 export async function getPreferences(c: ContextWithUserId): Promise<Preferences> {
   const { db } = c.get('databaseClient');
   const userId = c.get('userId');
-  const [stored, areas] = await Promise.all([findPreferences(db, userId), findAreas(db, userId)]);
+  const [stored, areas, placements] = await Promise.all([
+    findPreferences(db, userId),
+    findAreas(db, userId),
+    findOpenPlacements(db, userId),
+  ]);
   const preferences = stored ? PreferencesSchema.parse(stored) : DEFAULT_PREFERENCES;
   return {
     ...preferences,
-    subjects: listSubjects(preferences.subjects, areas).map((subject) => ({
-      ...subject,
-      onMap: areas.includes(subject.name),
-    })),
+    subjects: listSubjects(preferences.subjects, areas).map((subject) => {
+      const open = placements.filter((placement) => placement.subject === subject.name);
+      return {
+        ...subject,
+        onMap: areas.includes(subject.name),
+        quizRequested: open.some(({ quiz }) => !quiz),
+        openQuizId: open.find(({ quiz }) => quiz)?.quiz?.id,
+      };
+    }),
   };
 }
 
@@ -64,6 +82,17 @@ export async function updatePreferences(
   c: ContextWithUserId,
   preferences: UpdatePreferences
 ): Promise<Preferences> {
-  await upsertPreferences(c.get('databaseClient').db, c.get('userId'), preferences);
+  const { db } = c.get('databaseClient');
+  const userId = c.get('userId');
+  const { subjects: known } = await getPreferences(c);
+  const added = (preferences.subjects ?? [])
+    .map(({ name }) => name)
+    .filter((name) => !known.some((subject) => subject.name === name));
+
+  await upsertPreferences(db, userId, preferences);
+  if (added.length) {
+    await requestPlacement(db, userId, added);
+    enqueueLessonJob(c.get('queueClient'));
+  }
   return getPreferences(c);
 }

@@ -1,13 +1,14 @@
 import { config } from '@config/index.js';
 import type { DatabaseClient } from '@core/database/client.js';
 import { logger } from '@core/telemetry/logger.js';
-import type { MapChange } from '@core/types/lesson.js';
+import type { MapChange, Subject } from '@core/types/lesson.js';
 import type { StructuredGenerator } from '@core/utils/claude-code-client.js';
 import type { EmailClient } from '@core/utils/mailgun.js';
 import {
   buildDraftMapPrompt,
   buildMarkingPrompt,
   buildNextLessonPrompt,
+  buildPlacementPrompt,
   buildTopicQuizPrompt,
   buildUnitPrompt,
   DRAFT_MAP_PROMPT,
@@ -17,6 +18,8 @@ import {
   MarkingSchema,
   NEXT_LESSON_PROMPT,
   NextLessonSchema,
+  PLACEMENT_PROMPT,
+  PlacementQuizSchema,
   PROMPT_VERSION,
   TOPIC_QUIZ_PROMPT,
   TopicQuizSchema,
@@ -31,10 +34,13 @@ import {
 import { findDelivery, setExtraLessonRequested } from '../queries/delivery.js';
 import {
   findLessonHistory,
+  findPlacementQuizzes,
+  findUnmarked,
   insertLesson,
   LessonWithResponse,
   updateLessonFeedback,
 } from '../queries/lessons.js';
+import { clearPlacementRequest, findOpenPlacements } from '../queries/placement.js';
 import { findPreferences } from '../queries/preferences.js';
 import {
   clearQuizRequest,
@@ -53,13 +59,17 @@ import { latestLessonTime } from '../utils/schedule.js';
 import { isLearned, planLesson } from '../utils/lesson-plan.js';
 import { toLesson } from '../utils/lesson.js';
 import { listSubjects } from '../utils/subjects.js';
-import { cleanMapChange, toTopicMap } from '../utils/topic-map.js';
+import { cleanMapChange, daysBetween, toTopicMap } from '../utils/topic-map.js';
 
 const HISTORY_LENGTH = 20;
 const MAX_UNANSWERED = 3;
+// How long a subject's new topics wait for its placement quiz to be answered
+const PLACEMENT_WAIT_DAYS = 3;
 const WRITTEN_BY = `${LESSON_MODEL} prompt-v${PROMPT_VERSION}`;
 
 type Db = DatabaseClient['db'];
+
+const forTutor = (row: LessonWithResponse) => ({ ...toLesson(row), draft: undefined });
 
 export type LessonJobOutcome = 'delivered' | 'turned-off' | 'already-sent' | 'waiting-for-answers';
 
@@ -88,6 +98,8 @@ export async function processLessonJob(
   await updateMap(db, generator, userId, preferences, map, await findHistory());
   map = await findStoredMap(db, userId);
   await writeRequestedQuizzes(db, generator, userId, toTopicMap(map));
+  await writePlacementQuizzes(db, generator, userId, preferences);
+  map = await findStoredMap(db, userId);
   if (!sendTo) return finish('turned-off');
 
   const history = await findHistory();
@@ -107,10 +119,14 @@ export async function processLessonJob(
     preferences.subjects,
     map.topics.map(({ area }) => area)
   );
+  const placements = await findOpenPlacements(db, userId);
+  const waiting = placements.flatMap(({ subject, quiz }) =>
+    !quiz || daysBetween(quiz.createdUtc, now) < PLACEMENT_WAIT_DAYS ? subject : []
+  );
   const makePlan = () =>
     planLesson(
       toTopicMap(map),
-      subjects,
+      holdSubjects(subjects, waiting),
       sent.map(({ lesson }) => lesson),
       now
     );
@@ -127,7 +143,7 @@ export async function processLessonJob(
   const { lesson, mapChange } = await generator.generate({
     model: LESSON_MODEL,
     system: NEXT_LESSON_PROMPT,
-    prompt: buildNextLessonPrompt(plan, preferences, topicMap, history.map(toLesson), now),
+    prompt: buildNextLessonPrompt(plan, preferences, topicMap, history.map(forTutor), now),
     schema: NextLessonSchema,
   });
 
@@ -172,7 +188,7 @@ async function updateMap(
     const { topics, links } = await generator.generate({
       model: LESSON_MODEL,
       system: DRAFT_MAP_PROMPT,
-      prompt: buildDraftMapPrompt(preferences, history.map(toLesson)),
+      prompt: buildDraftMapPrompt(preferences, history.map(forTutor)),
       schema: DraftMapSchema,
     });
     draft = cleanMapChange(
@@ -182,9 +198,10 @@ async function updateMap(
   }
   const topics = draft?.topics ?? stored.topics;
 
-  const toMark = history
-    .map(toLesson)
-    .filter(({ response }) => response && (draft || !response.feedback));
+  const answered = draft
+    ? history.filter(({ response }) => response)
+    : await findUnmarked(db, userId);
+  const toMark = answered.map(forTutor);
   const { marks } = toMark.length
     ? await generator.generate({
         model: LESSON_MODEL,
@@ -207,7 +224,7 @@ async function updateMap(
         tx,
         evidence.flatMap(({ questionId, topicId, result, note }) => {
           const answer = response.answers.find((given) => given.questionId === questionId);
-          if (!answer || !topics.some(({ id }) => id === topicId)) return [];
+          if (!answer || answer.notKnown || !topics.some(({ id }) => id === topicId)) return [];
           const tested = quiz.questions.find(({ id }) => id === questionId)?.topicIds;
           if (tested?.length && !tested.includes(topicId)) return [];
           const { confidence } = answer;
@@ -238,7 +255,7 @@ async function startUnit(
       preferences,
       topicMap,
       await findFinishedUnits(db, userId),
-      history.map(toLesson)
+      history.map(forTutor)
     ),
     schema: UnitPlanSchema,
   });
@@ -286,6 +303,69 @@ async function writeRequestedQuizzes(
       await clearQuizRequest(tx, userId, topic.id);
     });
   }
+}
+
+async function writePlacementQuizzes(
+  db: Db,
+  generator: StructuredGenerator,
+  userId: string,
+  preferences: Preferences
+): Promise<void> {
+  for (const { subject, quiz } of await findOpenPlacements(db, userId)) {
+    if (quiz) continue;
+    const map = await findStoredMap(db, userId);
+    const areas = map.topics.map(({ area }) => area);
+    // Removed from the preferences before its quiz was written
+    if (!listSubjects(preferences.subjects, areas).some(({ name }) => name === subject)) {
+      await clearPlacementRequest(db, userId, subject);
+      continue;
+    }
+
+    const { mapChange, questions, ...written } = await generator.generate({
+      model: LESSON_MODEL,
+      system: PLACEMENT_PROMPT,
+      prompt: buildPlacementPrompt(
+        subject,
+        preferences,
+        toTopicMap(map),
+        (await findPlacementQuizzes(db, userId, subject)).map(toLesson)
+      ),
+      schema: PlacementQuizSchema,
+    });
+    const change = cleanMapChange(map, {
+      ...mapChange,
+      topics: mapChange.topics.map((topic) => ({ ...topic, area: subject })),
+    });
+    const known = new Set([...map.topics, ...change.topics].map(({ id }) => id));
+    await db.transaction(async (tx) => {
+      await saveMapChange(tx, userId, change);
+      await insertLesson(tx, {
+        ...written,
+        questions: questions.map((question) => ({
+          ...question,
+          topicIds: question.topicIds.filter((id) => known.has(id)),
+        })),
+        userId,
+        kind: 'quiz',
+        subject,
+        body: [],
+        mapChange: change,
+        writtenBy: WRITTEN_BY,
+      });
+      await clearPlacementRequest(tx, userId, subject);
+    });
+  }
+}
+
+/** Pauses the subjects whose level is not known yet, unless there is nothing else to teach. */
+function holdSubjects(subjects: Subject[], waiting: string[]): Subject[] {
+  const canTeach = subjects.some(
+    ({ name, frequency }) => frequency !== 'paused' && !waiting.includes(name)
+  );
+  if (!canTeach) return subjects;
+  return subjects.map((subject) =>
+    waiting.includes(subject.name) ? { ...subject, frequency: 'paused' } : subject
+  );
 }
 
 async function finish(outcome: LessonJobOutcome): Promise<LessonJobOutcome> {

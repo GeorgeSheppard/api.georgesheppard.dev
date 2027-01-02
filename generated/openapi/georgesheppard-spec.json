@@ -4031,6 +4031,10 @@
                           "topicId": {
                             "type": "string"
                           },
+                          "subject": {
+                            "type": "string",
+                            "description": "Set on a placement quiz, which finds the level in it"
+                          },
                           "purpose": {
                             "type": "string",
                             "enum": [
@@ -4146,6 +4150,10 @@
                                       "minimum": 0,
                                       "maximum": 100,
                                       "description": "Percentage"
+                                    },
+                                    "notKnown": {
+                                      "type": "boolean",
+                                      "description": "Has not learned this yet, in place of an answer. Only in a placement quiz"
                                     }
                                   },
                                   "required": [
@@ -4195,6 +4203,59 @@
                               "answers",
                               "submittedUtc"
                             ]
+                          },
+                          "draft": {
+                            "type": "object",
+                            "properties": {
+                              "answers": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "questionId": {
+                                      "type": "string",
+                                      "maxLength": 100
+                                    },
+                                    "choice": {
+                                      "type": "string",
+                                      "maxLength": 5000
+                                    },
+                                    "text": {
+                                      "type": "string",
+                                      "maxLength": 10100
+                                    },
+                                    "confidence": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 100
+                                    },
+                                    "notKnown": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "questionId"
+                                  ]
+                                },
+                                "maxItems": 100
+                              },
+                              "level": {
+                                "type": "string",
+                                "enum": [
+                                  "Too easy",
+                                  "About right",
+                                  "Too hard"
+                                ]
+                              },
+                              "nextRequest": {
+                                "type": "string",
+                                "maxLength": 5000
+                              }
+                            },
+                            "required": [
+                              "answers"
+                            ],
+                            "description": "Answers saved but not yet submitted"
                           }
                         },
                         "required": [
@@ -4334,6 +4395,10 @@
                     "topicId": {
                       "type": "string"
                     },
+                    "subject": {
+                      "type": "string",
+                      "description": "Set on a placement quiz, which finds the level in it"
+                    },
                     "purpose": {
                       "type": "string",
                       "enum": [
@@ -4449,6 +4514,10 @@
                                 "minimum": 0,
                                 "maximum": 100,
                                 "description": "Percentage"
+                              },
+                              "notKnown": {
+                                "type": "boolean",
+                                "description": "Has not learned this yet, in place of an answer. Only in a placement quiz"
                               }
                             },
                             "required": [
@@ -4498,6 +4567,59 @@
                         "answers",
                         "submittedUtc"
                       ]
+                    },
+                    "draft": {
+                      "type": "object",
+                      "properties": {
+                        "answers": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "questionId": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
+                              "choice": {
+                                "type": "string",
+                                "maxLength": 5000
+                              },
+                              "text": {
+                                "type": "string",
+                                "maxLength": 10100
+                              },
+                              "confidence": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 100
+                              },
+                              "notKnown": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "questionId"
+                            ]
+                          },
+                          "maxItems": 100
+                        },
+                        "level": {
+                          "type": "string",
+                          "enum": [
+                            "Too easy",
+                            "About right",
+                            "Too hard"
+                          ]
+                        },
+                        "nextRequest": {
+                          "type": "string",
+                          "maxLength": 5000
+                        }
+                      },
+                      "required": [
+                        "answers"
+                      ],
+                      "description": "Answers saved but not yet submitted"
                     }
                   },
                   "required": [
@@ -4603,6 +4725,10 @@
                           "minimum": 0,
                           "maximum": 100,
                           "description": "Percentage"
+                        },
+                        "notKnown": {
+                          "type": "boolean",
+                          "description": "Has not learned this yet, in place of an answer. Only in a placement quiz"
                         }
                       },
                       "required": [
@@ -4711,6 +4837,218 @@
         }
       }
     },
+    "/learning-harness/lessons/{id}/draft": {
+      "put": {
+        "tags": [
+          "learning-harness"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "answers": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "questionId": {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        "choice": {
+                          "type": "string",
+                          "maxLength": 5000
+                        },
+                        "text": {
+                          "type": "string",
+                          "maxLength": 10100
+                        },
+                        "confidence": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "notKnown": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "questionId"
+                      ]
+                    },
+                    "maxItems": 100
+                  },
+                  "level": {
+                    "type": "string",
+                    "enum": [
+                      "Too easy",
+                      "About right",
+                      "Too hard"
+                    ]
+                  },
+                  "nextRequest": {
+                    "type": "string",
+                    "maxLength": 5000
+                  }
+                },
+                "required": [
+                  "answers"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Answers saved, to finish later on any device"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Lesson not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Quiz already submitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/learning-harness/placement-quizzes": {
+      "post": {
+        "tags": [
+          "learning-harness"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "subject": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "subject"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "A quiz that finds the level in the subject is being written"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Subject not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/learning-harness/preferences": {
       "get": {
         "tags": [
@@ -4765,9 +5103,23 @@
                             ],
                             "description": "Its share of new topics. Learned topics are still reviewed while it is paused"
                           },
+                          "background": {
+                            "type": "string",
+                            "maxLength": 2000,
+                            "description": "What the learner already knows of it, in their words"
+                          },
                           "onMap": {
                             "type": "boolean",
                             "description": "Has topics, so it can be paused but not removed"
+                          },
+                          "quizRequested": {
+                            "type": "boolean",
+                            "description": "A placement quiz is being written"
+                          },
+                          "openQuizId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "A placement quiz to answer"
                           }
                         },
                         "required": [
@@ -4859,6 +5211,11 @@
                             "paused"
                           ],
                           "description": "Its share of new topics. Learned topics are still reviewed while it is paused"
+                        },
+                        "background": {
+                          "type": "string",
+                          "maxLength": 2000,
+                          "description": "What the learner already knows of it, in their words"
                         }
                       },
                       "required": [
@@ -4923,9 +5280,23 @@
                             ],
                             "description": "Its share of new topics. Learned topics are still reviewed while it is paused"
                           },
+                          "background": {
+                            "type": "string",
+                            "maxLength": 2000,
+                            "description": "What the learner already knows of it, in their words"
+                          },
                           "onMap": {
                             "type": "boolean",
                             "description": "Has topics, so it can be paused but not removed"
+                          },
+                          "quizRequested": {
+                            "type": "boolean",
+                            "description": "A placement quiz is being written"
+                          },
+                          "openQuizId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "A placement quiz to answer"
                           }
                         },
                         "required": [

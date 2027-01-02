@@ -102,7 +102,23 @@ describe('LearningHarness', () => {
       (await call('test-learner', 'POST', `${path}/response`, { answers: [response.answers[0]] }))
         .status
     ).toBe(400);
+    const notKnown = {
+      answers: response.answers.map(({ questionId }) => ({
+        questionId,
+        text: '',
+        confidence: 0,
+        notKnown: true,
+      })),
+    };
+    expect((await call('test-learner', 'POST', `${path}/response`, notKnown)).status).toBe(400);
+
+    const draft = { answers: [{ questionId: 'q1', confidence: 30 }], nextRequest: 'More' };
+    expect((await call('someone-else', 'PUT', `${path}/draft`, draft)).status).toBe(404);
+    expect((await call('test-learner', 'PUT', `${path}/draft`, draft)).status).toBe(204);
+    expect(await (await call('test-learner', 'GET', path)).json()).toMatchObject({ draft });
     expect((await call('test-learner', 'POST', `${path}/response`, response)).status).toBe(204);
+    expect((await call('test-learner', 'PUT', `${path}/draft`, draft)).status).toBe(409);
+    expect(await (await call('test-learner', 'GET', path)).json()).not.toHaveProperty('draft');
     expect((await call('test-learner', 'POST', `${path}/response`, response)).status).toBe(409);
 
     const list = await call('test-learner', 'GET', '/lessons?limit=5');
@@ -113,7 +129,7 @@ describe('LearningHarness', () => {
       (await call(userId, 'GET', '/preferences')).json();
     expect((await call('test-learner', 'PUT', '/preferences', preferences)).status).toBe(200);
     expect(await getPreferences('test-learner')).toEqual({ ...preferences, subjects: [] });
-    const subjects = [{ name: 'Chess', frequency: 'rarely' }];
+    const subjects = [{ name: 'Chess', frequency: 'rarely', background: 'Know the rules' }];
     await saveMapChange(dbClient.db, 'test-learner', {
       topics: [{ id: 'loops', name: 'Loops', summary: 'Loops', area: 'Systems' }],
       addLinks: [],
@@ -125,12 +141,20 @@ describe('LearningHarness', () => {
       subjects,
     });
     const listed = [
-      { ...subjects[0], onMap: false },
-      { name: 'Systems', frequency: 'sometimes', onMap: true },
+      { ...subjects[0], onMap: false, quizRequested: true },
+      { name: 'Systems', frequency: 'sometimes', onMap: true, quizRequested: false },
     ];
     expect(await putSubjects.json()).toEqual({ ...preferences, subjects: listed });
     await call('test-learner', 'PUT', '/preferences', preferences);
     expect(await getPreferences('test-learner')).toMatchObject({ subjects: listed });
+    const place = (userId: string, subject: string) =>
+      call(userId, 'POST', '/placement-quizzes', { subject });
+    expect((await place('test-learner', 'Unknown')).status).toBe(404);
+    expect((await place('someone-else', 'Systems')).status).toBe(404);
+    expect((await place('test-learner', 'Systems')).status).toBe(202);
+    expect(await getPreferences('test-learner')).toMatchObject({
+      subjects: [{}, { name: 'Systems', quizRequested: true }],
+    });
     const twice = { ...preferences, subjects: [...subjects, ...subjects] };
     expect((await call('test-learner', 'PUT', '/preferences', twice)).status).toBe(400);
     expect(await getPreferences('someone-else')).toMatchObject({ topics: '' });

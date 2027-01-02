@@ -17,7 +17,7 @@ import type { LessonPlan } from '../utils/lesson-plan.js';
 export const LESSON_MODEL = 'claude-opus-5-6';
 
 // Bump when a prompt or its inputs change, so lessons can be compared across versions
-export const PROMPT_VERSION = 5;
+export const PROMPT_VERSION = 6;
 
 const NewTopicSchema = z.object({
   id: z
@@ -96,11 +96,26 @@ export const TopicQuizSchema = CreateLessonRequestSchema.pick({
     .refine(...UNIQUE_IDS),
 });
 
+export const PlacementQuizSchema = CreateLessonRequestSchema.pick({
+  title: true,
+  decision: true,
+}).extend({
+  mapChange: MapChangeSchema.extend({
+    topics: z.array(NewTopicSchema).max(25).describe('Topics the subject is missing'),
+  }),
+  questions: z
+    .array(QuizQuestionSchema.required({ topicIds: true }))
+    .min(1)
+    .max(20)
+    .refine(...UNIQUE_IDS),
+});
+
 export type DraftMap = z.infer<typeof DraftMapSchema>;
 export type UnitPlan = z.infer<typeof UnitPlanSchema>;
 export type Marking = z.infer<typeof MarkingSchema>;
 export type NextLesson = z.infer<typeof NextLessonSchema>;
 export type TopicQuiz = z.infer<typeof TopicQuizSchema>;
+export type PlacementQuiz = z.infer<typeof PlacementQuizSchema>;
 
 const TUTOR = `You are a private tutor for one learner. Each day they read a short lesson on an e-reader and answer its quiz on a website. You get JSON.`;
 
@@ -135,6 +150,9 @@ Evidence:
 - Return one entry for each topic in a question's "topicIds". When it has none, name the topic that the answer says most about, or leave the question out if none fits. Use only topic ids from the map.
 - "right" means the reasoning holds, not only the chosen option. "partly" means the main idea is there with a real gap. "wrong" means the idea was missed or misused.
 - Judge against the question's "rightAnswer" when it has one. An answer that misses one of its points is "partly" at most. Accept other wording, and a different answer only when it is just as sound.
+- A quiz with a "subject" places the learner in it. Judge each topic in a question's "topicIds" on what the answer shows of that topic, so one answer can be right on one and wrong on another. Leave out a topic that the answer says nothing about.
+- An answer with "notKnown" gets no evidence. In its feedback, explain the idea in two or three sentences, without blame.
+- When they say they knew something once and have forgotten it, judge what they wrote as normal and say so in the note, so that lessons can refresh it.
 - Judge every quiz by the same standard, including one the learner asked for to show what they know. Do not soften a result.`;
 
 export const UNIT_PROMPT = `${TUTOR} It holds their preferences, the map of topics, the units they have finished, their recent lessons, newest first, and the "subject" and "size" of the unit to plan.
@@ -172,6 +190,7 @@ The plan has already fixed the kind of lesson. Follow it.
 Every lesson:
 - Two "openingQuestions" to answer in their head before reading. One recalls an older topic, the other asks them to predict today's main point. Leave out the first if there is no older topic. Do not answer the recall question in the reading.
 - Match the help to the topic's status. For "new", work through a full example. For "learning", work through half of one and let them finish it. For "ready" or "solid", give only the problem.
+- A subject's "background" and the evidence notes say what they once knew. When a topic has gone rusty, write a refresher: start with a problem, remind them of the key idea and the usual mistakes, and skip the first explanation.
 - Start from a concrete situation, then explain the idea, then show where it breaks down.
 - When an earlier lesson suggested something to try, ask once what happened, as part of a question on that topic.
 - Reading and quiz together must fit the learner's minutes per lesson, at about 200 words a minute.
@@ -193,6 +212,29 @@ export const TOPIC_QUIZ_PROMPT = `${TUTOR} It holds one topic from their map, an
 - Make them as hard as a normal lesson's quiz, and do not teach or hint.
 - Do not reuse a situation from the topic's earlier evidence.
 - Give it a short title that names the topic. In "decision", say what each question tests.
+${QUESTIONS}`;
+
+export const PLACEMENT_PROMPT = `${TUTOR} It holds a "subject" they want to learn, their preferences, where "background" says what they already know of it, the map of topics, and the questions of any earlier placement quiz in it.
+
+${MAP}
+
+Write a placement quiz that finds where in this subject their lessons should start. There is no lesson with it.
+
+First make sure the map covers the subject:
+- It needs 12 to 20 topics that lead from a level they should find easy, judging by their background, to what they want to be able to do. Add the missing ones in mapChange, with the subject as their area. Each should take one or two short lessons.
+- Include the foundations that the later topics rest on, even ones they probably know, so that the quiz can show it.
+- Link a topic only to what it truly cannot be understood without, including topics in other subjects. Never make a loop.
+
+Then write 8 to 15 questions:
+- Together they should test most of the subject's topics, easiest first. Spend most of them around the level the background suggests, with some clearly below and some clearly above it.
+- Treat the background as a guide to where to look, never as proof. Someone who learned it years ago may have kept the ideas and lost the methods, so test both.
+- Prefer questions that need several topics at once. Name in "topicIds" every topic on the map that a right answer must show, and no others. They are judged one by one.
+- A "rightAnswer" covers each of those topics.
+- About a third have no options, so they have to work something out or explain their reasoning.
+- They can say "I don't know this yet" to any question, so never add that as an option.
+- Every question can be answered on a phone, without paper for most and without a calculator.
+- Do not teach or hint. Do not repeat a question from an earlier quiz.
+- Give it a short title that names the subject. In "decision", say what level you expect and what each part of the quiz tells you.
 ${QUESTIONS}`;
 
 export const buildDraftMapPrompt = (preferences: Preferences, lessons: Lesson[]) =>
@@ -236,4 +278,17 @@ export const buildTopicQuizPrompt = (topic: Topic, map: TopicMap) =>
   JSON.stringify({
     topic,
     map: { ...map, topics: map.topics.map(({ id, name }) => ({ id, name })) },
+  });
+
+export const buildPlacementPrompt = (
+  subject: string,
+  preferences: Preferences,
+  map: TopicMap,
+  earlier: Lesson[]
+) =>
+  JSON.stringify({
+    subject,
+    preferences,
+    map,
+    earlierQuestions: earlier.flatMap(({ questions }) => questions.map(({ prompt }) => prompt)),
   });

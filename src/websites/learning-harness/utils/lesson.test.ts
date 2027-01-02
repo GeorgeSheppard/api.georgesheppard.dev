@@ -29,6 +29,8 @@ describe('toLesson', () => {
     userId: 'learner',
     kind: 'lesson',
     topicId: null,
+    subject: null,
+    draft: null,
     purpose: null,
     title: 'Loops',
     openingQuestions: [],

@@ -16,6 +16,13 @@ export interface LessonAnswer {
   choice?: string;
   text: string;
   confidence: number;
+  notKnown?: boolean;
+}
+
+export interface QuizDraft {
+  answers: (Pick<LessonAnswer, 'questionId'> & Partial<LessonAnswer>)[];
+  level?: string;
+  nextRequest?: string;
 }
 
 export interface LessonFeedback {
@@ -28,6 +35,7 @@ export type LessonPurpose = 'new-topic' | 'review' | 'apply';
 export interface Subject {
   name: string;
   frequency: 'often' | 'sometimes' | 'rarely' | 'paused';
+  background?: string;
 }
 
 export type AnswerResult = 'right' | 'partly' | 'wrong';
