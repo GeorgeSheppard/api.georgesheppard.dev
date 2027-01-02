@@ -1,5 +1,7 @@
 import { OpenAPIHono } from '@hono/zod-openapi';
+import { z } from 'zod';
 import { createMcpTool } from '@core/mcp/sse.js';
+import type { ContextWithUserId } from '@core/types/context.js';
 import {
   createLesson,
   CreateLessonRequestSchema,
@@ -16,6 +18,20 @@ import {
   SaveLessonFeedbackResponseSchema,
 } from './endpoints/save-lesson-feedback/save-lesson-feedback.js';
 import { registerQuizRoutes } from './endpoints/quiz/quiz-definition.js';
+import { getLesson } from './endpoints/get-lesson/get-lesson.js';
+import { submitResponse } from './endpoints/submit-response/submit-response.js';
+import {
+  getPreferences,
+  PreferencesSchema,
+  updatePreferences,
+} from './endpoints/preferences/preferences.js';
+import {
+  getLessonRoute,
+  getPreferencesRoute,
+  listLessonsRoute,
+  submitResponseRoute,
+  updatePreferencesRoute,
+} from './definitions.js';
 
 export const tools = [
   createMcpTool(
@@ -39,8 +55,47 @@ export const tools = [
     saveLessonFeedback,
     SaveLessonFeedbackResponseSchema
   ),
+  createMcpTool(
+    'get_lesson_preferences',
+    'Get what the learner wants lessons about, what to avoid, and how long a lesson should take',
+    z.object({}),
+    getPreferences,
+    PreferencesSchema
+  ),
 ];
 
 export function registerRoutes(app: OpenAPIHono) {
   registerQuizRoutes(app);
+
+  app.openapi(listLessonsRoute, async (c) =>
+    c.json(await getLessonHistory(c as ContextWithUserId, c.req.valid('query')), 200)
+  );
+
+  app.openapi(getLessonRoute, async (c) => {
+    const lesson = await getLesson(c as ContextWithUserId, c.req.valid('param').id);
+    return lesson ? c.json(lesson, 200) : c.json({ error: 'Lesson not found' }, 404);
+  });
+
+  app.openapi(submitResponseRoute, async (c) => {
+    const { id } = c.req.valid('param');
+    const result = await submitResponse(c as ContextWithUserId, id, c.req.valid('json'));
+    switch (result.status) {
+      case 204:
+        return c.body(null, 204);
+      case 400:
+        return c.json(result.body, 400);
+      case 404:
+        return c.json(result.body, 404);
+      case 409:
+        return c.json(result.body, 409);
+    }
+  });
+
+  app.openapi(getPreferencesRoute, async (c) =>
+    c.json(await getPreferences(c as ContextWithUserId), 200)
+  );
+
+  app.openapi(updatePreferencesRoute, async (c) =>
+    c.json(await updatePreferences(c as ContextWithUserId, c.req.valid('json')), 200)
+  );
 }

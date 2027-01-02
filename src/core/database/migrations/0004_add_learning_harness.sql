@@ -1,3 +1,11 @@
+CREATE TABLE IF NOT EXISTS "learner_preferences" (
+	"user_id" text PRIMARY KEY NOT NULL,
+	"topics" text NOT NULL,
+	"avoid" text NOT NULL,
+	"minutes_per_lesson" integer NOT NULL,
+	"updated_utc" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS "lesson_responses" (
 	"lesson_id" uuid PRIMARY KEY NOT NULL,
 	"answers" jsonb NOT NULL,

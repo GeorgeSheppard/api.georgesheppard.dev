@@ -1,9 +1,50 @@
 {
-  "id": "64f1b771-f0fe-4cb6-8107-9bef8e0f0aff",
+  "id": "f7c46711-c7ce-462f-9316-6092b5c0f876",
   "prevId": "e981d9e7-5626-4bf6-a463-8049b4982593",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
+    "public.learner_preferences": {
+      "name": "learner_preferences",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "topics": {
+          "name": "topics",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "avoid": {
+          "name": "avoid",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "minutes_per_lesson": {
+          "name": "minutes_per_lesson",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_utc": {
+          "name": "updated_utc",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {}
+    },
     "public.lesson_responses": {
       "name": "lesson_responses",
       "schema": "",

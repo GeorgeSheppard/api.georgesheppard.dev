@@ -2,6 +2,7 @@ import type { Context } from 'hono';
 import type { LessonQuestion } from '@core/types/lesson.js';
 import { findLesson, insertLessonResponse, LessonWithResponse } from '../../queries/lessons.js';
 import { LessonResponse, LessonResponseSchema } from '../../schemas.js';
+import { answersMatchQuestions } from '../../utils/lesson.js';
 
 export type QuizForm = Record<string, unknown>;
 
@@ -17,11 +18,6 @@ export function parseQuizForm(questions: LessonQuestion[], form: QuizForm): Less
     return typeof value === 'string' && value.trim() ? value.trim() : undefined;
   };
 
-  const hasInvalidChoice = questions.some(
-    ({ id, options }) => options && !options.includes(field(`${id}-choice`) ?? '')
-  );
-  if (hasInvalidChoice) return null;
-
   const result = LessonResponseSchema.safeParse({
     answers: questions.map(({ id, options }) => ({
       questionId: id,
@@ -33,7 +29,7 @@ export function parseQuizForm(questions: LessonQuestion[], form: QuizForm): Less
     level: field('level'),
     nextRequest: field('nextRequest'),
   });
-  return result.success ? result.data : null;
+  return result.success && answersMatchQuestions(questions, result.data) ? result.data : null;
 }
 
 export async function submitQuiz(

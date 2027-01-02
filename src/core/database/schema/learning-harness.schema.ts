@@ -1,4 +1,4 @@
-import { index, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { index, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import type {
   LessonAnswer,
   LessonBlock,
@@ -37,4 +37,12 @@ export const lessonResponses = pgTable('lesson_responses', {
     .notNull()
     .defaultNow(),
   feedback: jsonb('feedback').$type<LessonFeedback>(),
+});
+
+export const learnerPreferences = pgTable('learner_preferences', {
+  userId: text('user_id').primaryKey(),
+  topics: text('topics').notNull(),
+  avoid: text('avoid').notNull(),
+  minutesPerLesson: integer('minutes_per_lesson').notNull(),
+  updatedUtc: timestamp('updated_utc', { mode: 'date', withTimezone: true }).notNull().defaultNow(),
 });

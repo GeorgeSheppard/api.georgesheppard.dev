@@ -34,3 +34,21 @@ export const LessonResponseSchema = z.object({
 });
 
 export type LessonResponse = z.infer<typeof LessonResponseSchema>;
+
+export const LessonSchema = z.object({
+  id: z.string().uuid(),
+  title: z.string(),
+  body: z.array(LessonBlockSchema),
+  questions: z.array(LessonQuestionSchema),
+  decision: z.string(),
+  createdUtc: z.string(),
+  emailed: z.boolean(),
+  response: LessonResponseSchema.extend({
+    submittedUtc: z.string(),
+    feedback: LessonFeedbackSchema.optional(),
+  }).optional(),
+});
+
+export type Lesson = z.infer<typeof LessonSchema>;
+
+export const ErrorSchema = z.object({ error: z.string() });

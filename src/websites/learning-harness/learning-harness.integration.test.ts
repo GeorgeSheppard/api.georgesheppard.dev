@@ -94,6 +94,53 @@ describe('LearningHarness', () => {
     expect((await getLessonHistory(c('someone-else'), { limit: 10 })).lessons).toEqual([]);
   });
 
+  test('serves the website endpoints to the owner only', async ({ dbClient }) => {
+    const app = await createTestApp({ databaseClient: dbClient });
+    const c = createMockContext<ContextWithUserId>({
+      userId: 'test-learner',
+      databaseClient: dbClient,
+      emailClient: createMockEmailClient(),
+    });
+    const { lessonId } = await createLesson(c, request);
+    const call = async (userId: string, method: string, path: string, body?: unknown) =>
+      app.request(`/learning-harness${path}`, {
+        method,
+        headers: {
+          Authorization: `Bearer ${await signJwt(userId)}`,
+          'Content-Type': 'application/json',
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+
+    const path = `/lessons/${lessonId}`;
+    const response = {
+      answers: [
+        { questionId: 'q1', choice: 'Steer less', text: '', confidence: 'Unsure' },
+        { questionId: 'q2', text: 'Old data', confidence: 'Certain' },
+      ],
+    };
+
+    expect((await app.request(`/learning-harness${path}`)).status).toBe(401);
+    expect((await call('someone-else', 'GET', path)).status).toBe(404);
+    expect((await call('someone-else', 'POST', `${path}/response`, response)).status).toBe(404);
+    expect(
+      (await call('test-learner', 'POST', `${path}/response`, { answers: [response.answers[0]] }))
+        .status
+    ).toBe(400);
+    expect((await call('test-learner', 'POST', `${path}/response`, response)).status).toBe(204);
+    expect((await call('test-learner', 'POST', `${path}/response`, response)).status).toBe(409);
+
+    const list = await call('test-learner', 'GET', '/lessons?limit=5');
+    expect(await list.json()).toMatchObject({ lessons: [{ id: lessonId, response }] });
+
+    const preferences = { topics: 'Agent evaluation', avoid: 'Trivia', minutesPerLesson: 15 };
+    const getPreferences = async (userId: string) =>
+      (await call(userId, 'GET', '/preferences')).json();
+    expect((await call('test-learner', 'PUT', '/preferences', preferences)).status).toBe(200);
+    expect(await getPreferences('test-learner')).toEqual(preferences);
+    expect(await getPreferences('someone-else')).toMatchObject({ topics: '' });
+  });
+
   test('returns 404 for unknown quizzes', async ({ dbClient }) => {
     const app = await createTestApp({ databaseClient: dbClient });
     const path = '/learning-harness/quiz/550e8400-e29b-41d4-a716-446655440000';
