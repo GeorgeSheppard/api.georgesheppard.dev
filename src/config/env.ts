@@ -74,6 +74,8 @@ const envSchema = z.object({
   // LearningHarness (optional — lessons are stored but not emailed while unset)
   LEARNING_HARNESS_USER_ID: z.string().optional(),
   LEARNING_HARNESS_EMAIL: z.string().email().optional(),
+  // Where quiz links point; the built-in quiz page is used while unset
+  LEARNING_HARNESS_WEBSITE_URL: z.string().url().optional(),
   // From `claude setup-token`; lessons are not generated while unset
   CLAUDE_CODE_OAUTH_TOKEN: z.string().optional(),
   // Pinged after each successful run, so an expired token raises an alert

@@ -11,13 +11,19 @@ export interface DeliveredLesson {
   emailed: boolean;
 }
 
+export function buildQuizUrl(lessonId: string, websiteUrl = config.LEARNING_HARNESS_WEBSITE_URL) {
+  return websiteUrl
+    ? new URL(`/lessons/${lessonId}`, websiteUrl).href
+    : new URL(`/learning-harness/quiz/${lessonId}`, config.BACKEND_URL).href;
+}
+
 export async function deliverLesson(
   db: DatabaseClient['db'],
   emailClient: EmailClient,
   newLesson: NewLesson
 ): Promise<DeliveredLesson> {
   const lesson = await insertLesson(db, newLesson);
-  const quizUrl = new URL(`/learning-harness/quiz/${lesson.id}`, config.BACKEND_URL).href;
+  const quizUrl = buildQuizUrl(lesson.id);
   const stored = { lessonId: lesson.id, quizUrl, emailed: false };
 
   // Anyone with an account can store a lesson, so only the configured learner triggers email
