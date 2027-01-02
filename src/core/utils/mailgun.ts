@@ -20,6 +20,8 @@ export interface SendHtmlEmailOptions {
   to: string[];
   subject: string;
   html: string;
+  /** Shown in the HTML as <img src="cid:filename"> */
+  images?: { filename: string; png: Buffer }[];
 }
 
 export abstract class EmailClient {
@@ -54,12 +56,21 @@ export class MailgunClient implements EmailClient {
     await this.send(form);
   }
 
-  async sendHtmlEmail({ from, to, subject, html }: SendHtmlEmailOptions): Promise<void> {
+  async sendHtmlEmail({
+    from,
+    to,
+    subject,
+    html,
+    images = [],
+  }: SendHtmlEmailOptions): Promise<void> {
     const form = new FormData();
     form.append('from', from);
     to.forEach((email) => form.append('to', email));
     form.append('subject', subject);
     form.append('html', html);
+    images.forEach(({ filename, png }) =>
+      form.append('inline', png, { filename, contentType: 'image/png' })
+    );
 
     await this.send(form);
   }

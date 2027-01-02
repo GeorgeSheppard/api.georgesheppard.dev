@@ -4,7 +4,7 @@ import type { DatabaseClient } from '@core/database/client.js';
 import type { EmailClient } from '@core/utils/mailgun.js';
 import { findDelivery } from '../queries/delivery.js';
 import { insertLesson, markLessonEmailed, NewLesson } from '../queries/lessons.js';
-import { renderLessonEmail } from '../views/lesson-email.js';
+import { diagramFilename, renderLessonEmail } from '../views/lesson-email.js';
 
 export interface DeliveredLesson {
   lessonId: string;
@@ -34,6 +34,9 @@ export async function deliverLesson(
       to: [delivery.sendTo],
       subject: lesson.title,
       html: await renderLessonEmail(lesson, quizUrl),
+      images: lesson.body.flatMap(({ png }, index) =>
+        png ? [{ filename: diagramFilename(index), png: Buffer.from(png, 'base64') }] : []
+      ),
     });
   } catch (error) {
     logger.error(`Failed to email lesson ${lesson.id}:`, error);

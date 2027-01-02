@@ -3,20 +3,28 @@ import QRCode from 'qrcode';
 import type { LessonBlock } from '@core/types/lesson.js';
 import type { LessonRow } from '../queries/lessons.js';
 
-function renderLessonBody(blocks: LessonBlock[]) {
-  const sections: LessonBlock[][] = [];
-  for (const block of blocks) {
+export const diagramFilename = (blockIndex: number) => `diagram-${blockIndex}.png`;
+
+function renderLessonBody(blocks: LessonBlock[], lessonUrl: string) {
+  const sections: (LessonBlock & { index: number })[][] = [];
+  for (const [index, block] of blocks.entries()) {
     const previous = sections.at(-1);
-    if (block.type === 'li' && previous?.[0].type === 'li') previous.push(block);
-    else sections.push([block]);
+    if (block.type === 'li' && previous?.[0].type === 'li') previous.push({ ...block, index });
+    else sections.push([{ ...block, index }]);
   }
 
   return sections.map((section) => {
-    const [{ type, text }] = section;
+    const [{ type, text, png, index }] = section;
     if (type === 'li')
       return html`<ul>
         ${section.map((item) => html`<li>${item.text}</li>`)}
       </ul>`;
+    if (type === 'diagram' && png)
+      // E-readers can drop pictures, so the caption says what it shows and where else it is
+      return html`<figure>
+        <img src="cid:${diagramFilename(index)}" alt="Diagram" width="600" />
+        <figcaption>${text} <a href="${lessonUrl}">Diagram online</a></figcaption>
+      </figure>`;
     return type === 'h2' ? html`<h2>${text}</h2>` : html`<p>${text}</p>`;
   });
 }
@@ -49,7 +57,7 @@ export async function renderLessonEmail(
               ${lesson.openingQuestions.map((question) => html`<li>${question}</li>`)}
             </ol>
             <hr />`}
-          ${renderLessonBody(lesson.body)}
+          ${renderLessonBody(lesson.body, quizUrl)}
           <h2>Quiz</h2>
           <p>
             Think these through, then answer online. You will also be asked how confident you are.

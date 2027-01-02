@@ -128,7 +128,16 @@ export const LessonSchema = z.object({
   purpose: z.enum(LESSON_PURPOSES).optional(),
   title: z.string(),
   openingQuestions: z.array(z.string()).describe('To think about before reading'),
-  body: z.array(LessonBlockSchema),
+  body: z.array(
+    LessonBlockSchema.extend({
+      type: z.enum([...LessonBlockSchema.shape.type.options, 'diagram']),
+      text: z.string().describe('The caption, for a diagram'),
+      png: z
+        .string()
+        .optional()
+        .describe("A diagram's picture, in base64. Left out of lists of lessons"),
+    })
+  ),
   questions: z.array(LessonQuestionSchema),
   decision: z.string(),
   createdUtc: z.string(),

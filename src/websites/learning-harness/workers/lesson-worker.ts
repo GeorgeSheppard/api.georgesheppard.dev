@@ -4,6 +4,7 @@ import { logger } from '@core/telemetry/logger.js';
 import type { MapChange, Subject } from '@core/types/lesson.js';
 import type { StructuredGenerator } from '@core/utils/claude-code-client.js';
 import type { EmailClient } from '@core/utils/mailgun.js';
+import { illustrate } from '../agent/draw-diagram.js';
 import {
   buildCheckPrompt,
   buildMarkingPrompt,
@@ -68,7 +69,7 @@ import type { Lesson } from '../schemas.js';
 import { deliverLesson } from '../utils/deliver-lesson.js';
 import { latestLessonTime, lessonsDue } from '../utils/schedule.js';
 import { EarlierLesson, isLearned, planLesson } from '../utils/lesson-plan.js';
-import { toLesson } from '../utils/lesson.js';
+import { toLesson, withoutPictures } from '../utils/lesson.js';
 import { countLessonsPerWeek, listSubjects, nextSubject } from '../utils/subjects.js';
 import { cleanMapChange, daysBetween, inSubject, toTopicMap } from '../utils/topic-map.js';
 
@@ -82,7 +83,7 @@ const WRITTEN_BY = `${LESSON_MODEL} prompt-v${PROMPT_VERSION}`;
 type Db = DatabaseClient['db'];
 
 const forTutor = (row: LessonWithResponse) => ({
-  ...toLesson(row),
+  ...withoutPictures(toLesson(row)),
   draft: undefined,
   check: undefined,
 });
@@ -240,7 +241,10 @@ async function writeLesson(
 
   await deliverLesson(db, emailClient, {
     userId,
-    ...lesson,
+    title: lesson.title,
+    openingQuestions: lesson.openingQuestions,
+    decision: lesson.decision,
+    body: await illustrate(generator, lesson),
     questions: lesson.questions.map((question) => ({
       ...question,
       topicIds: question.topicIds.filter((id) => known.has(id)),
@@ -280,7 +284,7 @@ async function replyToComments(
     });
 
     await db.transaction(async (tx) => {
-      const body = [...lesson.body];
+      const body = [...found.lesson.body];
       const notes: string[] = [];
       for (const { commentId, reply, corrections, writingNote } of replies) {
         if (!lesson.comments.some(({ id, reply }) => id === commentId && !reply)) continue;
@@ -294,7 +298,10 @@ async function replyToComments(
           changed.map(({ blockIndex }) => ({ blockIndex, was: body[blockIndex].text }))
         );
         for (const { blockIndex, text } of changed)
-          body[blockIndex] = { ...body[blockIndex], text };
+          body[blockIndex] = {
+            type: body[blockIndex].type === 'diagram' ? 'p' : body[blockIndex].type,
+            text,
+          };
         if (writingNote) notes.push(writingNote);
       }
       await updateLessonBody(tx, lessonId, body);
