@@ -16,16 +16,18 @@ export const PreferencesSchema = z.object({
 
 export type Preferences = z.infer<typeof PreferencesSchema>;
 
-export const DEFAULT_PREFERENCES: Preferences = {
+const DEFAULT_PREFERENCES: Preferences = {
   topics: '',
   avoid: '',
   minutesPerLesson: 10,
   writingNotes: '',
 };
 
+export const toPreferences = (stored: Awaited<ReturnType<typeof findPreferences>>): Preferences =>
+  stored ? PreferencesSchema.parse(stored) : DEFAULT_PREFERENCES;
+
 export async function getPreferences(c: ContextWithUserId): Promise<Preferences> {
-  const stored = await findPreferences(c.get('databaseClient').db, c.get('userId'));
-  return stored ? PreferencesSchema.parse(stored) : DEFAULT_PREFERENCES;
+  return toPreferences(await findPreferences(c.get('databaseClient').db, c.get('userId')));
 }
 
 export async function updatePreferences(
