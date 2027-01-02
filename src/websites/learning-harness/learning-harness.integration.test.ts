@@ -112,7 +112,27 @@ describe('LearningHarness', () => {
     const getPreferences = async (userId: string) =>
       (await call(userId, 'GET', '/preferences')).json();
     expect((await call('test-learner', 'PUT', '/preferences', preferences)).status).toBe(200);
-    expect(await getPreferences('test-learner')).toEqual(preferences);
+    expect(await getPreferences('test-learner')).toEqual({ ...preferences, subjects: [] });
+    const subjects = [{ name: 'Chess', frequency: 'rarely' }];
+    await saveMapChange(dbClient.db, 'test-learner', {
+      topics: [{ id: 'loops', name: 'Loops', summary: 'Loops', area: 'Systems' }],
+      addLinks: [],
+      removeLinks: [],
+      reason: '',
+    });
+    const putSubjects = await call('test-learner', 'PUT', '/preferences', {
+      ...preferences,
+      subjects,
+    });
+    const listed = [
+      { ...subjects[0], onMap: false },
+      { name: 'Systems', frequency: 'sometimes', onMap: true },
+    ];
+    expect(await putSubjects.json()).toEqual({ ...preferences, subjects: listed });
+    await call('test-learner', 'PUT', '/preferences', preferences);
+    expect(await getPreferences('test-learner')).toMatchObject({ subjects: listed });
+    const twice = { ...preferences, subjects: [...subjects, ...subjects] };
+    expect((await call('test-learner', 'PUT', '/preferences', twice)).status).toBe(400);
     expect(await getPreferences('someone-else')).toMatchObject({ topics: '' });
   });
 
@@ -146,7 +166,11 @@ describe('LearningHarness', () => {
       ],
       links: [{ from: 'loops', to: 'delays' }],
     });
-    expect(await (await call('someone-else', 'GET')).json()).toEqual({ topics: [], links: [] });
+    expect(await (await call('someone-else', 'GET')).json()).toEqual({
+      topics: [],
+      links: [],
+      units: [],
+    });
     expect((await update('someone-else', { lessonRequested: true })).status).toBe(404);
 
     const requested = await update('learner', { lessonRequested: true });

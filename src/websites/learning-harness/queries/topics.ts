@@ -14,7 +14,7 @@ type Db = DatabaseClient['db'];
 
 export type TopicRow = typeof topics.$inferSelect;
 export type UnitRow = typeof units.$inferSelect;
-export type NewUnit = Pick<UnitRow, 'name' | 'outcome' | 'task'> & { topicIds: string[] };
+export type NewUnit = Pick<UnitRow, 'name' | 'area' | 'outcome' | 'task'> & { topicIds: string[] };
 export type NewEvidence = typeof topicEvidence.$inferInsert;
 export type Evidence = typeof topicEvidence.$inferSelect & { answeredUtc: Date };
 
@@ -25,12 +25,12 @@ export interface StoredMap {
   evidence: Evidence[];
   /** Lessons and quizzes written about a topic */
   written: { id: string; kind: 'lesson' | 'quiz'; topicId: string | null; answered: boolean }[];
-  /** The unfinished one */
-  unit?: UnitRow;
+  /** The unfinished ones */
+  units: UnitRow[];
 }
 
 export async function findStoredMap(db: Db, userId: string): Promise<StoredMap> {
-  const [topicRows, links, evidence, written, [unit]] = await Promise.all([
+  const [topicRows, links, evidence, written, unitRows] = await Promise.all([
     db.select().from(topics).where(eq(topics.userId, userId)).orderBy(asc(topics.createdUtc)),
     db
       .select({ from: topicLinks.from, to: topicLinks.to })
@@ -56,18 +56,28 @@ export async function findStoredMap(db: Db, userId: string): Promise<StoredMap> 
       .select()
       .from(units)
       .where(and(eq(units.userId, userId), isNull(units.finishedUtc)))
-      .limit(1),
+      .orderBy(asc(units.createdUtc)),
   ]);
   return {
     topics: topicRows,
     links,
-    unit,
+    units: unitRows,
     evidence: evidence.map((row) => ({ ...row.evidence, answeredUtc: row.answeredUtc })),
     written: written.map(({ answeredUtc, ...lesson }) => ({
       ...lesson,
       answered: answeredUtc !== null,
     })),
   };
+}
+
+export async function findAreas(db: Db, userId: string): Promise<string[]> {
+  const rows = await db
+    .select({ area: topics.area })
+    .from(topics)
+    .where(eq(topics.userId, userId))
+    .groupBy(topics.area)
+    .orderBy(asc(topics.area));
+  return rows.map(({ area }) => area);
 }
 
 export async function saveMapChange(

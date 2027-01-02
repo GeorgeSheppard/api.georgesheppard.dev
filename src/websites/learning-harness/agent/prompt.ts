@@ -17,7 +17,7 @@ import type { LessonPlan } from '../utils/lesson-plan.js';
 export const LESSON_MODEL = 'claude-opus-5-6';
 
 // Bump when a prompt or its inputs change, so lessons can be compared across versions
-export const PROMPT_VERSION = 4;
+export const PROMPT_VERSION = 5;
 
 const NewTopicSchema = z.object({
   id: z
@@ -62,7 +62,9 @@ const MapChangeSchema = z.object({
 });
 
 export const UnitPlanSchema = z.object({
-  unit: UnitSchema.extend({ topicIds: z.array(z.string()).min(1).max(8) }),
+  unit: UnitSchema.omit({ id: true, area: true }).extend({
+    topicIds: z.array(z.string()).min(1).max(8),
+  }),
   mapChange: MapChangeSchema,
 });
 
@@ -113,7 +115,8 @@ export const DRAFT_MAP_PROMPT = `${TUTOR} It holds their preferences and any les
 
 Draft the map of topics that leads from what they know now to what they want to be able to do. ${MAP}
 - Include the topics the lessons so far have covered, and the route ahead.
-- Use 15 to 25 topics in two to five areas. Each should take one or two short lessons.
+- When the preferences list "subjects", use their names exactly as the areas, with no others. Otherwise choose two to five areas.
+- Use 15 to 25 topics. Each should take one or two short lessons.
 - Link a topic only to what it truly cannot be understood without. Most topics need one or two links, and links may cross areas. Never make a loop.
 - Leave out what they want to avoid, and anything off the path to their goal.`;
 
@@ -134,25 +137,25 @@ Evidence:
 - Judge against the question's "rightAnswer" when it has one. An answer that misses one of its points is "partly" at most. Accept other wording, and a different answer only when it is just as sound.
 - Judge every quiz by the same standard, including one the learner asked for to show what they know. Do not soften a result.`;
 
-export const UNIT_PROMPT = `${TUTOR} It holds their preferences, the map of topics, the units they have finished and their recent lessons, newest first.
+export const UNIT_PROMPT = `${TUTOR} It holds their preferences, the map of topics, the units they have finished, their recent lessons, newest first, and the "subject" and "size" of the unit to plan.
 
 ${MAP}
 
-Plan their next unit: two to three weeks that end in something real they make or decide.
+Plan their next unit in that subject: a few weeks that end in something real they make or decide.
 - Start from the outcome, something they want to be able to do. Then write the task that would prove it, such as a one-page plan for a real decision of their own. Then choose only the topics that the task needs.
 - The task must fit one lesson's quiz, answered in writing. It should use their real work or life where the preferences allow.
-- Choose five to eight topics that are "new" or "learning", with everything they build on either in the unit or already "ready" or "solid". Include any that answers have shown to be weak.
-- Use the map as it is where you can. Add topics or change links in mapChange only when the task needs it or the answers show that the map is wrong. Never make a loop.
+- Choose as many topics as "size" says, from the subject's area, and from another only when the task cannot do without it. They should be topics that are "new" or "learning", with everything they build on either in the unit or already "ready" or "solid". Include any that answers have shown to be weak.
+- Use the map as it is where you can. Add topics or change links in mapChange only when the task needs it or the answers show that the map is wrong. Use the subject as the area of a new topic. Never make a loop.
 - "task" is one or two sentences, written to the learner.`;
 
-export const NEXT_LESSON_PROMPT = `${TUTOR} It holds the plan for today's lesson, their preferences, the map of topics with the current unit, and their recent lessons, newest first, with their answers, the thinking behind them, their confidence in each from 0 to 100%, how hard it felt and what they asked for next.
+export const NEXT_LESSON_PROMPT = `${TUTOR} It holds the plan for today's lesson, their preferences, the map of topics with the current units, and their recent lessons, newest first, with their answers, the thinking behind them, their confidence in each from 0 to 100%, how hard it felt and what they asked for next.
 
 ${MAP}
 
 The plan has already fixed the kind of lesson. Follow it.
 
 "new-topic":
-- Teach exactly one topic. Choose it from the plan's "topicIds", and put it in "topicId". If the list is empty, add one topic that leads towards their goal in mapChange and teach that.
+- Teach exactly one topic. Choose it from the plan's "topicIds", and put it in "topicId". If the list is empty, add one topic in the plan's "subject" that leads towards their goal in mapChange and teach that.
 - Prefer a topic that recent answers got wrong or partly right, then what they asked for in their last quiz, then the one that opens up most of the unit.
 - If the topic is not "open", cover what is missing on the way.
 - Three questions: one that applies the topic, one without options that asks them to explain their reasoning about it, and one on the first of "reviewTopicIds" that is not today's topic. If there is no such topic, ask only the first two.
@@ -162,7 +165,7 @@ The plan has already fixed the kind of lesson. Follow it.
 - One question on each of "reviewTopicIds", four at most, at least one without options. Do not answer them in the reading.
 
 "apply":
-- Work on the unit's task, using at least two of "topicIds". When "finishesUnit" is true, this is the task itself, in full. Otherwise it is an easy or small part of it, harder and with less help each time. Without a unit, set a realistic task of your own.
+- Work on the task of the unit that holds "topicIds", using at least two of them. When the plan has "finishesUnitId", this is that unit's task itself, in full. Otherwise it is an easy or small part of it, harder and with less help each time. Without a unit, set a realistic task of your own.
 - The reading sets up the situation and what a good result looks like. It does not teach anything new.
 - Exactly one question without options, asking for one longer answer. List every topic it tests in its "topicIds". Leave out "topicId".
 
@@ -181,7 +184,8 @@ Writing the quiz:
 ${QUESTIONS}
 
 Changing the map:
-- Change it only when the answers or preferences show that it is wrong, such as a missing foundation or a new interest. Most days, change nothing.`;
+- Change it only when the answers or preferences show that it is wrong, such as a missing foundation or a new interest. Most days, change nothing.
+- A new topic's area is one of the learner's subjects, exactly as written. How often each comes up is already in the plan.`;
 
 export const TOPIC_QUIZ_PROMPT = `${TUTOR} It holds one topic from their map, and the map around it. They say they know this topic already, so write a quiz that lets them show it. There is no lesson with it.
 
@@ -204,12 +208,16 @@ export const buildMarkingPrompt = (
   });
 
 export const buildUnitPrompt = (
+  subject: string,
+  isShort: boolean,
   preferences: Preferences,
   map: TopicMap,
   finished: UnitRow[],
   lessons: Lesson[]
 ) =>
   JSON.stringify({
+    subject,
+    size: isShort ? 'three to five topics' : 'five to eight topics',
     preferences,
     map,
     finishedUnits: finished.map(({ name, outcome, task }) => ({ name, outcome, task })),

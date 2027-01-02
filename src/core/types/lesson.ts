@@ -25,6 +25,11 @@ export interface LessonFeedback {
 
 export type LessonPurpose = 'new-topic' | 'review' | 'apply';
 
+export interface Subject {
+  name: string;
+  frequency: 'often' | 'sometimes' | 'rarely' | 'paused';
+}
+
 export type AnswerResult = 'right' | 'partly' | 'wrong';
 
 export interface NewTopic {

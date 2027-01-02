@@ -4,7 +4,7 @@ import { jwtAuthMiddleware } from '@core/middleware/jwt-auth.js';
 import { GetLessonHistoryResponseSchema } from './endpoints/get-lesson-history/get-lesson-history.js';
 import { DeliverySchema, StartDeliverySchema } from './endpoints/delivery/delivery.js';
 import { UpdateTopicSchema } from './endpoints/update-topic/update-topic.js';
-import { PreferencesSchema } from './endpoints/preferences/preferences.js';
+import { PreferencesSchema, UpdatePreferencesSchema } from './endpoints/preferences/preferences.js';
 import { ErrorSchema, LessonResponseSchema, LessonSchema, TopicMapSchema } from './schemas.js';
 
 const json = <T extends z.ZodType>(schema: T, description: string) => ({
@@ -86,7 +86,7 @@ export const updatePreferencesRoute = createRoute({
   method: 'put',
   path: '/learning-harness/preferences',
   request: {
-    body: { content: { 'application/json': { schema: PreferencesSchema } }, required: true },
+    body: { content: { 'application/json': { schema: UpdatePreferencesSchema } }, required: true },
   },
   responses: { 200: json(PreferencesSchema, 'Updated preferences'), ...unauthorized },
 });

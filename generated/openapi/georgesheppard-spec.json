@@ -4744,12 +4744,45 @@
                       "minimum": 5,
                       "maximum": 60,
                       "description": "Reading and quiz time together"
+                    },
+                    "subjects": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 40
+                          },
+                          "frequency": {
+                            "type": "string",
+                            "enum": [
+                              "often",
+                              "sometimes",
+                              "rarely",
+                              "paused"
+                            ],
+                            "description": "Its share of new topics. Learned topics are still reviewed while it is paused"
+                          },
+                          "onMap": {
+                            "type": "boolean",
+                            "description": "Has topics, so it can be paused but not removed"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "frequency"
+                        ]
+                      },
+                      "description": "The areas of the topic map, and any the learner has added"
                     }
                   },
                   "required": [
                     "topics",
                     "avoid",
-                    "minutesPerLesson"
+                    "minutesPerLesson",
+                    "subjects"
                   ]
                 }
               }
@@ -4806,6 +4839,35 @@
                     "minimum": 5,
                     "maximum": 60,
                     "description": "Reading and quiz time together"
+                  },
+                  "subjects": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 40
+                        },
+                        "frequency": {
+                          "type": "string",
+                          "enum": [
+                            "often",
+                            "sometimes",
+                            "rarely",
+                            "paused"
+                          ],
+                          "description": "Its share of new topics. Learned topics are still reviewed while it is paused"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "frequency"
+                      ]
+                    },
+                    "maxItems": 20,
+                    "description": "Left as they are when missing"
                   }
                 },
                 "required": [
@@ -4840,12 +4902,45 @@
                       "minimum": 5,
                       "maximum": 60,
                       "description": "Reading and quiz time together"
+                    },
+                    "subjects": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 40
+                          },
+                          "frequency": {
+                            "type": "string",
+                            "enum": [
+                              "often",
+                              "sometimes",
+                              "rarely",
+                              "paused"
+                            ],
+                            "description": "Its share of new topics. Learned topics are still reviewed while it is paused"
+                          },
+                          "onMap": {
+                            "type": "boolean",
+                            "description": "Has topics, so it can be paused but not removed"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "frequency"
+                        ]
+                      },
+                      "description": "The areas of the topic map, and any the learner has added"
                     }
                   },
                   "required": [
                     "topics",
                     "avoid",
-                    "minutesPerLesson"
+                    "minutesPerLesson",
+                    "subjects"
                   ]
                 }
               }
@@ -5009,39 +5104,53 @@
                         "description": "\"to\" builds on \"from\""
                       }
                     },
-                    "unit": {
-                      "type": "object",
-                      "properties": {
-                        "name": {
-                          "type": "string"
-                        },
-                        "outcome": {
-                          "type": "string",
-                          "description": "What the learner will be able to do"
-                        },
-                        "task": {
-                          "type": "string",
-                          "description": "The real task the unit ends in"
-                        },
-                        "topicIds": {
-                          "type": "array",
-                          "items": {
+                    "units": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
                             "type": "string"
+                          },
+                          "area": {
+                            "type": "string",
+                            "description": "The subject it belongs to"
+                          },
+                          "outcome": {
+                            "type": "string",
+                            "description": "What the learner will be able to do"
+                          },
+                          "task": {
+                            "type": "string",
+                            "description": "The real task the unit ends in"
+                          },
+                          "topicIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
                           }
-                        }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "area",
+                          "outcome",
+                          "task",
+                          "topicIds"
+                        ]
                       },
-                      "required": [
-                        "name",
-                        "outcome",
-                        "task",
-                        "topicIds"
-                      ],
-                      "description": "The unfinished unit"
+                      "description": "The unfinished units, at most one for each subject"
                     }
                   },
                   "required": [
                     "topics",
-                    "links"
+                    "links",
+                    "units"
                   ]
                 }
               }
@@ -5238,39 +5347,53 @@
                         "description": "\"to\" builds on \"from\""
                       }
                     },
-                    "unit": {
-                      "type": "object",
-                      "properties": {
-                        "name": {
-                          "type": "string"
-                        },
-                        "outcome": {
-                          "type": "string",
-                          "description": "What the learner will be able to do"
-                        },
-                        "task": {
-                          "type": "string",
-                          "description": "The real task the unit ends in"
-                        },
-                        "topicIds": {
-                          "type": "array",
-                          "items": {
+                    "units": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
                             "type": "string"
+                          },
+                          "area": {
+                            "type": "string",
+                            "description": "The subject it belongs to"
+                          },
+                          "outcome": {
+                            "type": "string",
+                            "description": "What the learner will be able to do"
+                          },
+                          "task": {
+                            "type": "string",
+                            "description": "The real task the unit ends in"
+                          },
+                          "topicIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
                           }
-                        }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "area",
+                          "outcome",
+                          "task",
+                          "topicIds"
+                        ]
                       },
-                      "required": [
-                        "name",
-                        "outcome",
-                        "task",
-                        "topicIds"
-                      ],
-                      "description": "The unfinished unit"
+                      "description": "The unfinished units, at most one for each subject"
                     }
                   },
                   "required": [
                     "topics",
-                    "links"
+                    "links",
+                    "units"
                   ]
                 }
               }

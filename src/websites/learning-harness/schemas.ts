@@ -4,6 +4,7 @@ export const LESSON_LEVELS = ['Too easy', 'About right', 'Too hard'] as const;
 
 export const ANSWER_RESULTS = ['right', 'partly', 'wrong'] as const;
 export const TOPIC_STATUSES = ['new', 'learning', 'ready', 'solid'] as const;
+export const FREQUENCIES = ['often', 'sometimes', 'rarely', 'paused'] as const;
 export const LESSON_PURPOSES = ['new-topic', 'review', 'apply'] as const;
 
 export const LessonBlockSchema = z.object({
@@ -120,7 +121,9 @@ export const TopicSchema = z.object({
 });
 
 export const UnitSchema = z.object({
+  id: z.string().uuid(),
   name: z.string(),
+  area: z.string().describe('The subject it belongs to'),
   outcome: z.string().describe('What the learner will be able to do'),
   task: z.string().describe('The real task the unit ends in'),
   topicIds: z.array(z.string()),
@@ -129,7 +132,7 @@ export const UnitSchema = z.object({
 export const TopicMapSchema = z.object({
   topics: z.array(TopicSchema),
   links: z.array(TopicLinkSchema),
-  unit: UnitSchema.optional().describe('The unfinished unit'),
+  units: z.array(UnitSchema).describe('The unfinished units, at most one for each subject'),
 });
 
 export type Topic = z.infer<typeof TopicSchema>;

@@ -64,6 +64,13 @@
       "when": 1798890419076,
       "tag": "0008_add_extra_lessons",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798892310220,
+      "tag": "0009_add_subjects",
+      "breakpoints": true
     }
   ]
 }
