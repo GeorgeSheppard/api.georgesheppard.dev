@@ -5,19 +5,26 @@ import type { MapChange, Subject } from '@core/types/lesson.js';
 import type { StructuredGenerator } from '@core/utils/claude-code-client.js';
 import type { EmailClient } from '@core/utils/mailgun.js';
 import {
+  buildCheckPrompt,
   buildMarkingPrompt,
   buildNextLessonPrompt,
   buildPlacementPrompt,
+  buildReplyPrompt,
   buildTopicQuizPrompt,
   buildUnitPrompt,
+  CHECK_PROMPT,
   LESSON_MODEL,
+  LessonCheckSchema,
   MARKING_PROMPT,
   MarkingSchema,
   NEXT_LESSON_PROMPT,
+  NextLesson,
   NextLessonSchema,
   PLACEMENT_PROMPT,
   PlacementQuizSchema,
   PROMPT_VERSION,
+  REPLY_PROMPT,
+  ReplySchema,
   TOPIC_QUIZ_PROMPT,
   TopicQuizSchema,
   UNIT_PROMPT,
@@ -28,9 +35,11 @@ import {
   Preferences,
   PreferencesSchema,
 } from '../endpoints/preferences/preferences.js';
+import { findLessonsToReplyTo, saveReply, updateLessonBody } from '../queries/comments.js';
 import { findDelivery, setExtraLessonRequested } from '../queries/delivery.js';
 import {
   findEarlierLessons,
+  findLesson,
   findLessonHistory,
   findPlacementQuizzes,
   findUnmarked,
@@ -43,7 +52,7 @@ import {
   findOpenPlacements,
   requestPlacement,
 } from '../queries/placement.js';
-import { findPreferences } from '../queries/preferences.js';
+import { addWritingNotes, findPreferences } from '../queries/preferences.js';
 import {
   clearQuizRequest,
   findFinishedUnits,
@@ -72,12 +81,16 @@ const WRITTEN_BY = `${LESSON_MODEL} prompt-v${PROMPT_VERSION}`;
 
 type Db = DatabaseClient['db'];
 
-const forTutor = (row: LessonWithResponse) => ({ ...toLesson(row), draft: undefined });
+const forTutor = (row: LessonWithResponse) => ({
+  ...toLesson(row),
+  draft: undefined,
+  check: undefined,
+});
 
 export type LessonJobOutcome = 'delivered' | 'turned-off' | 'nothing-due' | 'waiting-for-answers';
 
 /**
- * Runs daily, and whenever the learner submits answers or asks for a lesson or quiz. Each step saves
+ * Runs daily, and whenever the learner submits answers, comments or asks for a lesson or quiz. Each step saves
  * its result, so a retry carries on from the step that failed.
  */
 export async function processLessonJob(
@@ -88,6 +101,8 @@ export async function processLessonJob(
   const delivery = await findDelivery(db);
   if (!delivery) return finish('turned-off');
   const { userId, sendTo } = delivery;
+
+  await replyToComments(db, generator, userId);
 
   const stored = await findPreferences(db, userId);
   const preferences = stored ? PreferencesSchema.parse(stored) : DEFAULT_PREFERENCES;
@@ -189,12 +204,31 @@ async function writeLesson(
     plan = makePlan();
   }
 
-  const { lesson, mapChange } = await generator.generate({
-    model: LESSON_MODEL,
-    system: NEXT_LESSON_PROMPT,
-    prompt: buildNextLessonPrompt(plan, preferences, toTopicMap(map), history, now),
-    schema: NextLessonSchema,
-  });
+  const write = (rejected?: { lesson: NextLesson['lesson']; problems: string[] }) =>
+    generator.generate({
+      model: LESSON_MODEL,
+      system: NEXT_LESSON_PROMPT,
+      prompt: buildNextLessonPrompt(plan, preferences, toTopicMap(map), history, now, rejected),
+      schema: NextLessonSchema,
+    });
+  const checkLesson = (written: NextLesson) =>
+    generator.generate({
+      model: LESSON_MODEL,
+      system: CHECK_PROMPT,
+      prompt: buildCheckPrompt(plan, written.lesson, preferences, toTopicMap(map), history),
+      schema: LessonCheckSchema,
+    });
+
+  let written = await write();
+  let check = await checkLesson(written);
+  let rewrittenFor: string[] | undefined;
+  if (check.problems.length) {
+    rewrittenFor = check.problems;
+    written = await write({ lesson: written.lesson, problems: rewrittenFor });
+    // Sent even if problems remain, with a warning, so that a fussy check can't stop the lessons
+    check = await checkLesson(written);
+  }
+  const { lesson, mapChange } = written;
 
   const change = cleanMapChange(map, withSubject(mapChange, subject.name));
   await saveMapChange(db, userId, change);
@@ -215,6 +249,7 @@ async function writeLesson(
     subject: subject.name,
     extra: isExtra,
     purpose: plan.purpose,
+    check: { ...check, rewrittenFor },
     mapChange:
       change.topics.length + change.addLinks.length + change.removeLinks.length ? change : null,
     writtenBy: WRITTEN_BY,
@@ -222,6 +257,50 @@ async function writeLesson(
   if (isExtra) await setExtraLessonRequested(db, userId, false);
   if (topicId) await setLessonRequested(db, userId, topicId, false);
   if (plan.finishesUnitId) await finishUnit(db, plan.finishesUnitId);
+}
+
+async function replyToComments(
+  db: Db,
+  generator: StructuredGenerator,
+  userId: string
+): Promise<void> {
+  for (const lessonId of await findLessonsToReplyTo(db, userId)) {
+    const found = await findLesson(db, lessonId);
+    if (!found) continue;
+    const lesson = forTutor(found);
+    const stored = await findPreferences(db, userId);
+    const { replies } = await generator.generate({
+      model: LESSON_MODEL,
+      system: REPLY_PROMPT,
+      prompt: buildReplyPrompt(
+        lesson,
+        stored ? PreferencesSchema.parse(stored) : DEFAULT_PREFERENCES
+      ),
+      schema: ReplySchema,
+    });
+
+    await db.transaction(async (tx) => {
+      const body = [...lesson.body];
+      const notes: string[] = [];
+      for (const { commentId, reply, corrections, writingNote } of replies) {
+        if (!lesson.comments.some(({ id, reply }) => id === commentId && !reply)) continue;
+        const changed = corrections.filter(
+          ({ blockIndex, text }) => body[blockIndex] && body[blockIndex].text !== text
+        );
+        await saveReply(
+          tx,
+          commentId,
+          reply,
+          changed.map(({ blockIndex }) => ({ blockIndex, was: body[blockIndex].text }))
+        );
+        for (const { blockIndex, text } of changed)
+          body[blockIndex] = { ...body[blockIndex], text };
+        if (writingNote) notes.push(writingNote);
+      }
+      await updateLessonBody(tx, lessonId, body);
+      await addWritingNotes(tx, userId, notes);
+    });
+  }
 }
 
 async function markQuizzes(db: Db, generator: StructuredGenerator, userId: string): Promise<void> {

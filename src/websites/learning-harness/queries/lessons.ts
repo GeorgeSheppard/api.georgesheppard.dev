@@ -1,5 +1,5 @@
-import { and, desc, eq, isNotNull, isNull } from 'drizzle-orm';
-import { lessonResponses, lessons } from '@core/database/schema/index.js';
+import { and, asc, desc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
+import { lessonComments, lessonResponses, lessons } from '@core/database/schema/index.js';
 import type { DatabaseClient } from '@core/database/client.js';
 import type { LessonFeedback, QuizDraft } from '@core/types/lesson.js';
 import type { LessonResponse } from '../schemas.js';
@@ -8,9 +8,11 @@ type Db = DatabaseClient['db'];
 
 export type LessonRow = typeof lessons.$inferSelect;
 export type LessonResponseRow = typeof lessonResponses.$inferSelect;
+export type LessonCommentRow = typeof lessonComments.$inferSelect;
 export interface LessonWithResponse {
   lesson: LessonRow;
   response: LessonResponseRow | null;
+  comments: LessonCommentRow[];
 }
 
 export type NewLesson = Pick<LessonRow, 'userId' | 'title' | 'body' | 'questions' | 'decision'> &
@@ -25,9 +27,32 @@ export type NewLesson = Pick<LessonRow, 'userId' | 'title' | 'body' | 'questions
       | 'purpose'
       | 'openingQuestions'
       | 'writtenBy'
+      | 'check'
       | 'mapChange'
     >
   >;
+
+async function withComments(
+  db: Db,
+  found: PromiseLike<Omit<LessonWithResponse, 'comments'>[]>
+): Promise<LessonWithResponse[]> {
+  const rows = await found;
+  if (!rows.length) return [];
+  const comments = await db
+    .select()
+    .from(lessonComments)
+    .where(
+      inArray(
+        lessonComments.lessonId,
+        rows.map(({ lesson }) => lesson.id)
+      )
+    )
+    .orderBy(asc(lessonComments.createdUtc));
+  return rows.map((row) => ({
+    ...row,
+    comments: comments.filter(({ lessonId }) => lessonId === row.lesson.id),
+  }));
+}
 
 export async function insertLesson(db: Db, lesson: NewLesson): Promise<LessonRow> {
   const [row] = await db.insert(lessons).values(lesson).returning();
@@ -39,12 +64,15 @@ export async function markLessonEmailed(db: Db, lessonId: string): Promise<void>
 }
 
 export async function findLesson(db: Db, lessonId: string): Promise<LessonWithResponse | null> {
-  const [row] = await db
-    .select({ lesson: lessons, response: lessonResponses })
-    .from(lessons)
-    .leftJoin(lessonResponses, eq(lessonResponses.lessonId, lessons.id))
-    .where(eq(lessons.id, lessonId))
-    .limit(1);
+  const [row] = await withComments(
+    db,
+    db
+      .select({ lesson: lessons, response: lessonResponses })
+      .from(lessons)
+      .leftJoin(lessonResponses, eq(lessonResponses.lessonId, lessons.id))
+      .where(eq(lessons.id, lessonId))
+      .limit(1)
+  );
   return row ?? null;
 }
 
@@ -54,23 +82,29 @@ export async function findLessonHistory(
   limit: number,
   subject?: string
 ): Promise<LessonWithResponse[]> {
-  return db
-    .select({ lesson: lessons, response: lessonResponses })
-    .from(lessons)
-    .leftJoin(lessonResponses, eq(lessonResponses.lessonId, lessons.id))
-    .where(and(eq(lessons.userId, userId), subject ? eq(lessons.subject, subject) : undefined))
-    .orderBy(desc(lessons.createdUtc))
-    .limit(limit);
+  return withComments(
+    db,
+    db
+      .select({ lesson: lessons, response: lessonResponses })
+      .from(lessons)
+      .leftJoin(lessonResponses, eq(lessonResponses.lessonId, lessons.id))
+      .where(and(eq(lessons.userId, userId), subject ? eq(lessons.subject, subject) : undefined))
+      .orderBy(desc(lessons.createdUtc))
+      .limit(limit)
+  );
 }
 
 /** Submitted quizzes without feedback, however long ago they were written. */
 export async function findUnmarked(db: Db, userId: string): Promise<LessonWithResponse[]> {
-  return db
-    .select({ lesson: lessons, response: lessonResponses })
-    .from(lessons)
-    .innerJoin(lessonResponses, eq(lessonResponses.lessonId, lessons.id))
-    .where(and(eq(lessons.userId, userId), isNull(lessonResponses.feedback)))
-    .orderBy(desc(lessons.createdUtc));
+  return withComments(
+    db,
+    db
+      .select({ lesson: lessons, response: lessonResponses })
+      .from(lessons)
+      .innerJoin(lessonResponses, eq(lessonResponses.lessonId, lessons.id))
+      .where(and(eq(lessons.userId, userId), isNull(lessonResponses.feedback)))
+      .orderBy(desc(lessons.createdUtc))
+  );
 }
 
 export async function findPlacementQuizzes(
@@ -78,18 +112,21 @@ export async function findPlacementQuizzes(
   userId: string,
   subject: string
 ): Promise<LessonWithResponse[]> {
-  return db
-    .select({ lesson: lessons, response: lessonResponses })
-    .from(lessons)
-    .leftJoin(lessonResponses, eq(lessonResponses.lessonId, lessons.id))
-    .where(
-      and(
-        eq(lessons.userId, userId),
-        eq(lessons.subject, subject),
-        isNotNull(lessons.placementRound)
+  return withComments(
+    db,
+    db
+      .select({ lesson: lessons, response: lessonResponses })
+      .from(lessons)
+      .leftJoin(lessonResponses, eq(lessonResponses.lessonId, lessons.id))
+      .where(
+        and(
+          eq(lessons.userId, userId),
+          eq(lessons.subject, subject),
+          isNotNull(lessons.placementRound)
+        )
       )
-    )
-    .orderBy(desc(lessons.createdUtc));
+      .orderBy(desc(lessons.createdUtc))
+  );
 }
 
 /** What planning needs of every lesson, newest first. */

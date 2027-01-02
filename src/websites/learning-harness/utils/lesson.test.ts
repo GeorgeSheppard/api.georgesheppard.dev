@@ -43,10 +43,13 @@ describe('toLesson', () => {
     mapChange: null,
     createdUtc: new Date(),
     emailedUtc: null,
+    check: null,
   };
 
   it('hides the right answer until the quiz is submitted', () => {
-    expect(JSON.stringify(toLesson({ lesson, response: null }))).not.toContain('the delay');
+    expect(JSON.stringify(toLesson({ lesson, response: null, comments: [] }))).not.toContain(
+      'the delay'
+    );
     const response = {
       lessonId: lesson.id,
       answers: [q2],
@@ -55,7 +58,9 @@ describe('toLesson', () => {
       submittedUtc: new Date(),
       feedback: null,
     };
-    expect(toLesson({ lesson, response }).questions[0].rightAnswer).toBe('Because of the delay');
+    expect(toLesson({ lesson, response, comments: [] }).questions[0].rightAnswer).toBe(
+      'Because of the delay'
+    );
   });
 });
 

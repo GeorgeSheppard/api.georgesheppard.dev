@@ -30,6 +30,22 @@ export interface LessonFeedback {
   byQuestion: Record<string, string>;
 }
 
+export type CommentKind = 'unclear' | 'question' | 'problem';
+
+export interface LessonCorrection {
+  blockIndex: number;
+  /** The text before it was corrected */
+  was: string;
+}
+
+export interface LessonCheck {
+  /** What a rewrite could not fix, usually empty */
+  problems: string[];
+  sources: { title: string; url: string }[];
+  /** Why the first version was rewritten, unset when it passed */
+  rewrittenFor?: string[];
+}
+
 export type LessonPurpose = 'new-topic' | 'review' | 'apply';
 
 export interface Subject {

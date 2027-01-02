@@ -5,7 +5,7 @@ import { findOpenPlacements, requestPlacement } from '../../queries/placement.js
 import { findPreferences, upsertPreferences } from '../../queries/preferences.js';
 import { findSubjectsOnMap } from '../../queries/topics.js';
 import { countLessonsPerWeek, listSubjects } from '../../utils/subjects.js';
-import { DEFAULT_PREFERENCES } from '../preferences/preferences.js';
+import { DEFAULT_PREFERENCES, PreferencesSchema } from '../preferences/preferences.js';
 
 // Two a day
 const MAX_LESSONS_PER_WEEK = 14;
@@ -78,8 +78,8 @@ export async function updateSubjects(
     .filter((name) => !known.some((subject) => subject.name === name));
 
   const stored = await findPreferences(db, userId);
-  const { topics, avoid, minutesPerLesson } = stored ?? DEFAULT_PREFERENCES;
-  await upsertPreferences(db, userId, { topics, avoid, minutesPerLesson, subjects });
+  const preferences = stored ? PreferencesSchema.parse(stored) : DEFAULT_PREFERENCES;
+  await upsertPreferences(db, userId, { ...preferences, subjects });
   if (added.length) {
     await requestPlacement(db, userId, added);
     enqueueLessonJob(c.get('queueClient'));

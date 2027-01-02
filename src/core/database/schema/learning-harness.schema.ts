@@ -14,8 +14,11 @@ import {
 } from 'drizzle-orm/pg-core';
 import type {
   AnswerResult,
+  CommentKind,
   LessonAnswer,
   LessonBlock,
+  LessonCheck,
+  LessonCorrection,
   LessonFeedback,
   LessonPurpose,
   LessonQuestion,
@@ -105,6 +108,8 @@ export const lessons = pgTable(
     decision: text('decision').notNull(),
     // Model and prompt version that wrote the lesson, unset when written over MCP
     writtenBy: text('written_by'),
+    // What a second reader found before it was sent, unset on lessons nobody checked
+    check: jsonb('check').$type<LessonCheck>(),
     mapChange: jsonb('map_change').$type<MapChange>(),
     // Answers saved before the quiz is submitted
     draft: jsonb('draft').$type<QuizDraft>(),
@@ -136,6 +141,28 @@ export const lessonResponses = pgTable('lesson_responses', {
   feedback: jsonb('feedback').$type<LessonFeedback>(),
 });
 
+// What the learner says about a lesson, with or without answering its quiz
+export const lessonComments = pgTable(
+  'lesson_comments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    lessonId: uuid('lesson_id')
+      .notNull()
+      .references(() => lessons.id, { onDelete: 'cascade' }),
+    kind: text('kind').$type<CommentKind>().notNull(),
+    // Unset when it is about the whole lesson
+    blockIndex: integer('block_index'),
+    text: text('text').notNull(),
+    createdUtc: timestamp('created_utc', { mode: 'date', withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    // Unset until the tutor has answered
+    reply: text('reply'),
+    corrections: jsonb('corrections').$type<LessonCorrection[]>().notNull().default([]),
+  },
+  (table) => ({ lessonIdx: index('lesson_comments_lesson_id_idx').on(table.lessonId) })
+);
+
 // What each quiz answer showed about a topic. A topic's status is worked out from these.
 export const topicEvidence = pgTable(
   'topic_evidence',
@@ -166,6 +193,8 @@ export const learnerPreferences = pgTable('learner_preferences', {
   topics: text('topics').notNull(),
   avoid: text('avoid').notNull(),
   minutesPerLesson: integer('minutes_per_lesson').notNull(),
+  // How lessons should be written, one note a line. Complaints about a lesson add to it
+  writingNotes: text('writing_notes').notNull().default(''),
   // What the learner is taught, and how much of it
   subjects: jsonb('subjects').$type<Subject[]>().notNull().default([]),
   updatedUtc: timestamp('updated_utc', { mode: 'date', withTimezone: true }).notNull().defaultNow(),

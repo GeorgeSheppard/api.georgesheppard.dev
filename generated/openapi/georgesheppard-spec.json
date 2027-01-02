@@ -4259,6 +4259,108 @@
                               "answers"
                             ],
                             "description": "Answers saved but not yet submitted"
+                          },
+                          "check": {
+                            "type": "object",
+                            "properties": {
+                              "problems": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "What the check before sending could not clear"
+                              },
+                              "sources": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "title": {
+                                      "type": "string"
+                                    },
+                                    "url": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "title",
+                                    "url"
+                                  ]
+                                }
+                              },
+                              "rewrittenFor": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "required": [
+                              "problems",
+                              "sources"
+                            ]
+                          },
+                          "comments": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "unclear",
+                                    "question",
+                                    "problem"
+                                  ]
+                                },
+                                "blockIndex": {
+                                  "type": "integer",
+                                  "description": "The part of the body it is about. Unset when it is about the whole lesson"
+                                },
+                                "text": {
+                                  "type": "string"
+                                },
+                                "createdUtc": {
+                                  "type": "string"
+                                },
+                                "reply": {
+                                  "type": "string",
+                                  "description": "Unset while it is being written"
+                                },
+                                "corrections": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "blockIndex": {
+                                        "type": "integer"
+                                      },
+                                      "was": {
+                                        "type": "string",
+                                        "description": "The text before it was corrected"
+                                      }
+                                    },
+                                    "required": [
+                                      "blockIndex",
+                                      "was"
+                                    ]
+                                  },
+                                  "description": "Parts of the body that were corrected because of this comment"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "kind",
+                                "text",
+                                "createdUtc",
+                                "corrections"
+                              ]
+                            },
+                            "description": "Oldest first"
                           }
                         },
                         "required": [
@@ -4270,7 +4372,8 @@
                           "questions",
                           "decision",
                           "createdUtc",
-                          "emailed"
+                          "emailed",
+                          "comments"
                         ]
                       }
                     }
@@ -4626,6 +4729,108 @@
                         "answers"
                       ],
                       "description": "Answers saved but not yet submitted"
+                    },
+                    "check": {
+                      "type": "object",
+                      "properties": {
+                        "problems": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "What the check before sending could not clear"
+                        },
+                        "sources": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "title": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "title",
+                              "url"
+                            ]
+                          }
+                        },
+                        "rewrittenFor": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "problems",
+                        "sources"
+                      ]
+                    },
+                    "comments": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "unclear",
+                              "question",
+                              "problem"
+                            ]
+                          },
+                          "blockIndex": {
+                            "type": "integer",
+                            "description": "The part of the body it is about. Unset when it is about the whole lesson"
+                          },
+                          "text": {
+                            "type": "string"
+                          },
+                          "createdUtc": {
+                            "type": "string"
+                          },
+                          "reply": {
+                            "type": "string",
+                            "description": "Unset while it is being written"
+                          },
+                          "corrections": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "blockIndex": {
+                                  "type": "integer"
+                                },
+                                "was": {
+                                  "type": "string",
+                                  "description": "The text before it was corrected"
+                                }
+                              },
+                              "required": [
+                                "blockIndex",
+                                "was"
+                              ]
+                            },
+                            "description": "Parts of the body that were corrected because of this comment"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "kind",
+                          "text",
+                          "createdUtc",
+                          "corrections"
+                        ]
+                      },
+                      "description": "Oldest first"
                     }
                   },
                   "required": [
@@ -4637,7 +4842,8 @@
                     "questions",
                     "decision",
                     "createdUtc",
-                    "emailed"
+                    "emailed",
+                    "comments"
                   ]
                 }
               }
@@ -4984,6 +5190,489 @@
         }
       }
     },
+    "/learning-harness/lessons/{id}/comments": {
+      "post": {
+        "tags": [
+          "learning-harness"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "unclear",
+                      "question",
+                      "problem"
+                    ]
+                  },
+                  "blockIndex": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "The part of the body it is about. Leave out for the whole lesson"
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 5000,
+                    "description": "Can be empty when a part is unclear"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "text"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The lesson with the comment. A reply is being written",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "lesson",
+                        "quiz"
+                      ],
+                      "description": "A quiz has no body"
+                    },
+                    "topicId": {
+                      "type": "string"
+                    },
+                    "subject": {
+                      "type": "string"
+                    },
+                    "placementRound": {
+                      "type": "integer",
+                      "description": "Set on a placement quiz: 1 covers the subject broadly, 2 follows up on the answers"
+                    },
+                    "purpose": {
+                      "type": "string",
+                      "enum": [
+                        "new-topic",
+                        "review",
+                        "apply"
+                      ]
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "openingQuestions": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "To think about before reading"
+                    },
+                    "body": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "p",
+                              "h2",
+                              "li"
+                            ]
+                          },
+                          "text": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "text"
+                        ]
+                      }
+                    },
+                    "questions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9]+$"
+                          },
+                          "prompt": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "options": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "minItems": 2
+                          },
+                          "topicIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "The topics it tests"
+                          },
+                          "rightAnswer": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "What a right answer must contain. Hidden from the learner until they submit"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "prompt"
+                        ]
+                      }
+                    },
+                    "decision": {
+                      "type": "string"
+                    },
+                    "createdUtc": {
+                      "type": "string"
+                    },
+                    "emailed": {
+                      "type": "boolean"
+                    },
+                    "response": {
+                      "type": "object",
+                      "properties": {
+                        "answers": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "questionId": {
+                                "type": "string"
+                              },
+                              "choice": {
+                                "type": "string"
+                              },
+                              "text": {
+                                "type": "string",
+                                "maxLength": 10100,
+                                "description": "The learner's thinking, or their whole answer"
+                              },
+                              "confidence": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 100,
+                                "description": "Percentage"
+                              },
+                              "notKnown": {
+                                "type": "boolean",
+                                "description": "Has not learned this yet, in place of an answer. Only in a placement quiz"
+                              }
+                            },
+                            "required": [
+                              "questionId",
+                              "text",
+                              "confidence"
+                            ]
+                          }
+                        },
+                        "level": {
+                          "type": "string",
+                          "enum": [
+                            "Too easy",
+                            "About right",
+                            "Too hard"
+                          ]
+                        },
+                        "nextRequest": {
+                          "type": "string",
+                          "maxLength": 5000
+                        },
+                        "submittedUtc": {
+                          "type": "string"
+                        },
+                        "feedback": {
+                          "type": "object",
+                          "properties": {
+                            "overall": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "byQuestion": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "string"
+                              },
+                              "description": "Feedback keyed by question id"
+                            }
+                          },
+                          "required": [
+                            "overall",
+                            "byQuestion"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "answers",
+                        "submittedUtc"
+                      ]
+                    },
+                    "draft": {
+                      "type": "object",
+                      "properties": {
+                        "answers": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "questionId": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
+                              "choice": {
+                                "type": "string",
+                                "maxLength": 5000
+                              },
+                              "text": {
+                                "type": "string",
+                                "maxLength": 10100
+                              },
+                              "confidence": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 100
+                              },
+                              "notKnown": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "questionId"
+                            ]
+                          },
+                          "maxItems": 100
+                        },
+                        "level": {
+                          "type": "string",
+                          "enum": [
+                            "Too easy",
+                            "About right",
+                            "Too hard"
+                          ]
+                        },
+                        "nextRequest": {
+                          "type": "string",
+                          "maxLength": 5000
+                        }
+                      },
+                      "required": [
+                        "answers"
+                      ],
+                      "description": "Answers saved but not yet submitted"
+                    },
+                    "check": {
+                      "type": "object",
+                      "properties": {
+                        "problems": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "What the check before sending could not clear"
+                        },
+                        "sources": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "title": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "title",
+                              "url"
+                            ]
+                          }
+                        },
+                        "rewrittenFor": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "problems",
+                        "sources"
+                      ]
+                    },
+                    "comments": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "unclear",
+                              "question",
+                              "problem"
+                            ]
+                          },
+                          "blockIndex": {
+                            "type": "integer",
+                            "description": "The part of the body it is about. Unset when it is about the whole lesson"
+                          },
+                          "text": {
+                            "type": "string"
+                          },
+                          "createdUtc": {
+                            "type": "string"
+                          },
+                          "reply": {
+                            "type": "string",
+                            "description": "Unset while it is being written"
+                          },
+                          "corrections": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "blockIndex": {
+                                  "type": "integer"
+                                },
+                                "was": {
+                                  "type": "string",
+                                  "description": "The text before it was corrected"
+                                }
+                              },
+                              "required": [
+                                "blockIndex",
+                                "was"
+                              ]
+                            },
+                            "description": "Parts of the body that were corrected because of this comment"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "kind",
+                          "text",
+                          "createdUtc",
+                          "corrections"
+                        ]
+                      },
+                      "description": "Oldest first"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "kind",
+                    "title",
+                    "openingQuestions",
+                    "body",
+                    "questions",
+                    "decision",
+                    "createdUtc",
+                    "emailed",
+                    "comments"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Nothing to reply to, or no such part of the lesson",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Lesson not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/learning-harness/placement-quizzes": {
       "post": {
         "tags": [
@@ -5088,12 +5777,18 @@
                       "minimum": 5,
                       "maximum": 60,
                       "description": "Reading and quiz time together"
+                    },
+                    "writingNotes": {
+                      "type": "string",
+                      "maxLength": 5000,
+                      "description": "How lessons should be written, one note a line. Complaints about a lesson add to it"
                     }
                   },
                   "required": [
                     "topics",
                     "avoid",
-                    "minutesPerLesson"
+                    "minutesPerLesson",
+                    "writingNotes"
                   ]
                 }
               }
@@ -5150,12 +5845,18 @@
                     "minimum": 5,
                     "maximum": 60,
                     "description": "Reading and quiz time together"
+                  },
+                  "writingNotes": {
+                    "type": "string",
+                    "maxLength": 5000,
+                    "description": "How lessons should be written, one note a line. Complaints about a lesson add to it"
                   }
                 },
                 "required": [
                   "topics",
                   "avoid",
-                  "minutesPerLesson"
+                  "minutesPerLesson",
+                  "writingNotes"
                 ]
               }
             }
@@ -5184,12 +5885,18 @@
                       "minimum": 5,
                       "maximum": 60,
                       "description": "Reading and quiz time together"
+                    },
+                    "writingNotes": {
+                      "type": "string",
+                      "maxLength": 5000,
+                      "description": "How lessons should be written, one note a line. Complaints about a lesson add to it"
                     }
                   },
                   "required": [
                     "topics",
                     "avoid",
-                    "minutesPerLesson"
+                    "minutesPerLesson",
+                    "writingNotes"
                   ]
                 }
               }

@@ -22,7 +22,7 @@ function renderLessonBody(blocks: LessonBlock[]) {
 }
 
 export async function renderLessonEmail(
-  lesson: Pick<LessonRow, 'title' | 'openingQuestions' | 'body' | 'questions'>,
+  lesson: Pick<LessonRow, 'title' | 'openingQuestions' | 'body' | 'questions' | 'check'>,
   quizUrl: string
 ): Promise<string> {
   // Inline, so the lesson needs no connection on the e-reader
@@ -37,6 +37,11 @@ export async function renderLessonEmail(
       <body>
         <article>
           <h1>${lesson.title}</h1>
+          ${!!lesson.check?.problems.length &&
+          html`<p>A check before sending found problems that a rewrite did not fix:</p>
+            <ul>
+              ${lesson.check.problems.map((problem) => html`<li>${problem}</li>`)}
+            </ul>`}
           ${lesson.openingQuestions.length > 0 &&
           html`<h2>Before you read</h2>
             <p>Answer these in your head first.</p>
@@ -61,7 +66,10 @@ export async function renderLessonEmail(
                 </li>`
             )}
           </ol>
-          <p>Scan this with your phone to answer:</p>
+          <p>
+            Scan this with your phone to answer. You can also ask about the lesson there, or say
+            what was unclear or bad, without doing the quiz.
+          </p>
           <div>${raw(qrCode)}</div>
           <p>Or go to <a href="${quizUrl}">${quizUrl}</a></p>
         </article>

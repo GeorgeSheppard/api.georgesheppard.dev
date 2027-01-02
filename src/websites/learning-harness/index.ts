@@ -20,6 +20,7 @@ import {
 import { getTopicMap } from './endpoints/get-topic-map/get-topic-map.js';
 import { updateTopic } from './endpoints/update-topic/update-topic.js';
 import { TopicMapSchema } from './schemas.js';
+import { addComment } from './endpoints/add-comment/add-comment.js';
 import { getLesson } from './endpoints/get-lesson/get-lesson.js';
 import { requestLesson } from './endpoints/request-lesson/request-lesson.js';
 import { requestPlacement } from './endpoints/request-placement/request-placement.js';
@@ -33,6 +34,7 @@ import {
 import { getSubjects, SubjectsSchema, updateSubjects } from './endpoints/subjects/subjects.js';
 import { getDelivery, turnOffDelivery, turnOnDelivery } from './endpoints/delivery/delivery.js';
 import {
+  addCommentRoute,
   getDeliveryRoute,
   getLessonRoute,
   getPreferencesRoute,
@@ -135,6 +137,19 @@ export function registerRoutes(app: OpenAPIHono) {
         return c.json(result.body, 404);
       case 409:
         return c.json(result.body, 409);
+    }
+  });
+
+  app.openapi(addCommentRoute, async (c) => {
+    const { id } = c.req.valid('param');
+    const result = await addComment(c as ContextWithUserId, id, c.req.valid('json'));
+    switch (result.status) {
+      case 201:
+        return c.json(result.body, 201);
+      case 400:
+        return c.json(result.body, 400);
+      case 404:
+        return c.json(result.body, 404);
     }
   });
 

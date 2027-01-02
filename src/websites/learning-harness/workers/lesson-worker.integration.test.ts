@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { test, describe, expect } from '@test/fixtures.js';
 import { createTestApp } from '@test/utils/app.js';
 import { createMockEmailClient } from '@test/mocks/email.js';
@@ -16,12 +16,16 @@ import {
 import type { Subject } from '@core/types/lesson.js';
 import type { StructuredPrompt } from '@core/utils/claude-code-client.js';
 import {
+  CHECK_PROMPT,
+  LessonCheck,
   Marking,
   MARKING_PROMPT,
   NEXT_LESSON_PROMPT,
   NextLesson,
   PLACEMENT_PROMPT,
   PlacementQuiz,
+  Reply,
+  REPLY_PROMPT,
   TOPIC_QUIZ_PROMPT,
   TopicQuiz,
   UNIT_PROMPT,
@@ -33,9 +37,15 @@ import {
   startDelivery,
   stopDelivery,
 } from '../queries/delivery.js';
-import { findLessonHistory, insertLesson, insertLessonResponse } from '../queries/lessons.js';
+import { insertComment } from '../queries/comments.js';
+import {
+  findLesson,
+  findLessonHistory,
+  insertLesson,
+  insertLessonResponse,
+} from '../queries/lessons.js';
 import { findOpenPlacements, requestPlacement } from '../queries/placement.js';
-import { upsertPreferences } from '../queries/preferences.js';
+import { findPreferences, upsertPreferences } from '../queries/preferences.js';
 import {
   findStoredMap,
   requestQuiz,
@@ -103,16 +113,24 @@ function tutor(
     next?: NextLesson;
     quiz?: TopicQuiz;
     placement?: PlacementQuiz;
+    replies?: Reply['replies'];
+    checks?: LessonCheck[];
   } = {}
 ) {
   const replies = new Map<string, unknown>([
+    [REPLY_PROMPT, { replies: output.replies ?? [] }],
     [MARKING_PROMPT, { marks: output.marks ?? [] }],
     [UNIT_PROMPT, output.unit ?? unitPlan],
     [NEXT_LESSON_PROMPT, output.next ?? nextLesson],
     [TOPIC_QUIZ_PROMPT, output.quiz],
     [PLACEMENT_PROMPT, output.placement],
   ]);
-  const generate = vi.fn(async ({ system }: StructuredPrompt<never>) => replies.get(system));
+  const checks = [...(output.checks ?? [])];
+  const generate = vi.fn(async ({ system }: StructuredPrompt<never>) =>
+    system === CHECK_PROMPT
+      ? (checks.shift() ?? { problems: [], sources: [] })
+      : replies.get(system)
+  );
   const promptsFor = (system: string) =>
     generate.mock.calls
       .filter(([request]) => request.system === system)
@@ -223,10 +241,92 @@ describe('processLessonJob', () => {
     ]);
   });
 
+  test('replies to comments, corrects the lesson and keeps writing notes', async ({ dbClient }) => {
+    const { db } = dbClient;
+    const lessonId = await storeLesson(dbClient, new Date());
+    await insertComment(db, { lessonId, kind: 'problem', blockIndex: 0, text: 'That is wrong' });
+    await insertComment(db, { lessonId, kind: 'problem', text: 'Too much jargon' });
+    const [wrong, jargon] = (await findLesson(db, lessonId))!.comments;
+
+    const { generator, promptsFor } = tutor({
+      replies: [
+        {
+          commentId: wrong.id,
+          reply: 'You are right.',
+          corrections: [
+            { blockIndex: 0, text: 'Start from the base rate.' },
+            { blockIndex: 7, text: 'Dropped' },
+          ],
+        },
+        { commentId: jargon.id, reply: 'Noted.', corrections: [], writingNote: 'Avoid\njargon' },
+        { commentId: 'made-up', reply: 'Dropped', corrections: [], writingNote: 'Dropped' },
+      ],
+    });
+    await processLessonJob(dbClient, createMockEmailClient(), generator);
+    await processLessonJob(dbClient, createMockEmailClient(), generator);
+
+    expect(promptsFor(REPLY_PROMPT)).toMatchObject([
+      { commentIds: [wrong.id, jargon.id], lesson: { id: lessonId } },
+    ]);
+    const { lesson: corrected, comments } = (await findLesson(db, lessonId))!;
+    expect(corrected.body).toEqual([{ type: 'p', text: 'Start from the base rate.' }]);
+    expect(comments).toMatchObject([
+      {
+        reply: 'You are right.',
+        corrections: [{ blockIndex: 0, was: 'Start from how common the thing is.' }],
+      },
+      { reply: 'Noted.', corrections: [] },
+    ]);
+    expect(await findPreferences(db, userId)).toMatchObject({
+      writingNotes: 'Avoid jargon',
+      subjects: [{ name: 'Evidence' }],
+    });
+  });
+
+  test('has a second reader check each lesson, and rewrites it once', async ({ dbClient }) => {
+    const sources = [{ title: 'Base rates', url: 'https://example.com/base-rates' }];
+    const run = async (checks: LessonCheck[]) => {
+      await dbClient.db.delete(lessons);
+      const tutoring = tutor({ checks });
+      const emailClient = createMockEmailClient();
+      await processLessonJob(dbClient, emailClient, tutoring.generator);
+      const [{ lesson }] = await findLessonHistory(dbClient.db, userId, 1);
+      return {
+        ...tutoring,
+        check: lesson.check,
+        html: vi.mocked(emailClient.sendHtmlEmail).mock.calls[0][0].html,
+      };
+    };
+
+    const passed = await run([{ problems: [], sources }]);
+    expect(passed.promptsFor(CHECK_PROMPT)).toMatchObject([
+      { words: 18, topics: [{ name: 'base-rates' }], earlierLessons: [] },
+    ]);
+    expect(passed.promptsFor(NEXT_LESSON_PROMPT)).toHaveLength(1);
+    expect(passed.check).toEqual({ problems: [], sources });
+
+    const fixed = await run([{ problems: ['Wrong date'], sources: [] }]);
+    expect(fixed.promptsFor(NEXT_LESSON_PROMPT)).toMatchObject([
+      {},
+      { rejected: { lesson: { title: 'Base rates' }, problems: ['Wrong date'] } },
+    ]);
+    expect(fixed.check).toEqual({ problems: [], sources: [], rewrittenFor: ['Wrong date'] });
+    expect(fixed.html).not.toContain('found problems');
+
+    const unfixed = await run([
+      { problems: ['Wrong date'], sources: [] },
+      { problems: ['Still wrong'], sources: [] },
+    ]);
+    expect(unfixed.promptsFor(NEXT_LESSON_PROMPT)).toHaveLength(2);
+    expect(unfixed.check?.problems).toEqual(['Still wrong']);
+    expect(unfixed.html).toContain('Still wrong');
+  });
+
   test('ends a unit with its task, then plans the next', async ({ dbClient }) => {
     const { db } = dbClient;
     const run = async (tutoring: ReturnType<typeof tutor>) => {
-      await db.update(lessons).set({ createdUtc: daysAgo(2) });
+      // Moves each back a day, so they keep their order
+      await db.update(lessons).set({ createdUtc: sql`${lessons.createdUtc} - interval '1 day'` });
       return processLessonJob(dbClient, createMockEmailClient(), tutoring.generator);
     };
     const unit = { ...unitPlan.unit, topicIds: ['base-rates'] };

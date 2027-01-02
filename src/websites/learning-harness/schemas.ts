@@ -6,6 +6,8 @@ export const ANSWER_RESULTS = ['right', 'partly', 'wrong'] as const;
 export const TOPIC_STATUSES = ['new', 'learning', 'ready', 'solid'] as const;
 export const LESSON_PURPOSES = ['new-topic', 'review', 'apply'] as const;
 
+export const COMMENT_KINDS = ['unclear', 'question', 'problem'] as const;
+
 export const LessonBlockSchema = z.object({
   type: z.enum(['p', 'h2', 'li']),
   text: z.string().min(1),
@@ -92,6 +94,27 @@ export const LessonResponseSchema = z.object({
 
 export type LessonResponse = z.infer<typeof LessonResponseSchema>;
 
+export const LessonCommentSchema = z.object({
+  id: z.string().uuid(),
+  kind: z.enum(COMMENT_KINDS),
+  blockIndex: z
+    .number()
+    .int()
+    .optional()
+    .describe('The part of the body it is about. Unset when it is about the whole lesson'),
+  text: z.string(),
+  createdUtc: z.string(),
+  reply: z.string().optional().describe('Unset while it is being written'),
+  corrections: z
+    .array(
+      z.object({
+        blockIndex: z.number().int(),
+        was: z.string().describe('The text before it was corrected'),
+      })
+    )
+    .describe('Parts of the body that were corrected because of this comment'),
+});
+
 export const LessonSchema = z.object({
   id: z.string().uuid(),
   kind: z.enum(['lesson', 'quiz']).describe('A quiz has no body'),
@@ -115,6 +138,14 @@ export const LessonSchema = z.object({
     feedback: LessonFeedbackSchema.optional(),
   }).optional(),
   draft: QuizDraftSchema.optional().describe('Answers saved but not yet submitted'),
+  check: z
+    .object({
+      problems: z.array(z.string()).describe('What the check before sending could not clear'),
+      sources: z.array(z.object({ title: z.string(), url: z.string() })),
+      rewrittenFor: z.array(z.string()).optional(),
+    })
+    .optional(),
+  comments: z.array(LessonCommentSchema).describe('Oldest first'),
 });
 
 export type Lesson = z.infer<typeof LessonSchema>;

@@ -121,10 +121,25 @@ describe('LearningHarness', () => {
     expect(await (await call('test-learner', 'GET', path)).json()).not.toHaveProperty('draft');
     expect((await call('test-learner', 'POST', `${path}/response`, response)).status).toBe(409);
 
+    const comment = (userId: string, body: unknown) =>
+      call(userId, 'POST', `${path}/comments`, body);
+    const unclear = { kind: 'unclear', blockIndex: 0, text: '' };
+    expect((await comment('someone-else', unclear)).status).toBe(404);
+    expect((await comment('test-learner', { ...unclear, blockIndex: 1 })).status).toBe(400);
+    expect((await comment('test-learner', { kind: 'question', text: ' ' })).status).toBe(400);
+    const commented = await comment('test-learner', unclear);
+    expect(commented.status).toBe(201);
+    expect(await commented.json()).toMatchObject({ comments: [unclear] });
+
     const list = await call('test-learner', 'GET', '/lessons?limit=5');
     expect(await list.json()).toMatchObject({ lessons: [{ id: lessonId, response }] });
 
-    const preferences = { topics: 'Agent evaluation', avoid: 'Trivia', minutesPerLesson: 15 };
+    const preferences = {
+      topics: 'Agent evaluation',
+      avoid: 'Trivia',
+      minutesPerLesson: 15,
+      writingNotes: 'Short sentences',
+    };
     const getPreferences = async (userId: string) =>
       (await call(userId, 'GET', '/preferences')).json();
     expect((await call('test-learner', 'PUT', '/preferences', preferences)).status).toBe(200);
