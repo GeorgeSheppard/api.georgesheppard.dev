@@ -49,9 +49,9 @@ describe('LearningHarness', () => {
       });
 
     await startDelivery(dbClient.db, 'test-learner', 'learner@example.com');
-    const { lessonId, quizUrl, emailed } = await createLesson(c(), request);
+    const { lessonId, emailed } = await createLesson(c(), request);
     expect(emailed).toBe(true);
-    const { pathname } = new URL(quizUrl);
+    const pathname = `/learning-harness/quiz/${lessonId}`;
 
     const quiz = await app.request(pathname);
     expect(quiz.status).toBe(200);
@@ -171,9 +171,12 @@ describe('LearningHarness', () => {
     expect(await response.text()).toContain('"structuredContent":{"lessons":[]}');
   });
 
-  test('gives the lessons to the first account that turns them on', async ({ dbClient }) => {
+  test('gives the lessons to the first account that turns them on', async ({
+    dbClient,
+    queueClient,
+  }) => {
     const { db } = dbClient;
-    const app = await createTestApp({ databaseClient: dbClient });
+    const app = await createTestApp({ databaseClient: dbClient, queueClient });
     const call = async (userId: string, method: string, sendTo?: string) =>
       app.request('/learning-harness/delivery', {
         method,

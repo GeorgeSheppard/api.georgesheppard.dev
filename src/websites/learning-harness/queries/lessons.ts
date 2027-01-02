@@ -13,10 +13,11 @@ export interface LessonWithResponse {
   response: LessonResponseRow | null;
 }
 
-export async function insertLesson(
-  db: Db,
-  lesson: Pick<LessonRow, 'userId' | 'title' | 'body' | 'questions' | 'decision'>
-): Promise<LessonRow> {
+export type NewLesson = Pick<LessonRow, 'userId' | 'title' | 'body' | 'questions' | 'decision'> & {
+  writtenBy?: string;
+};
+
+export async function insertLesson(db: Db, lesson: NewLesson): Promise<LessonRow> {
   const [row] = await db.insert(lessons).values(lesson).returning();
   return row;
 }

@@ -1,0 +1,1 @@
+ALTER TABLE "lessons" ADD COLUMN "written_by" text;

@@ -27,6 +27,8 @@ export const lessons = pgTable(
     questions: jsonb('questions').$type<LessonQuestion[]>().notNull(),
     // Why this lesson was chosen, kept so the choice can be evaluated later
     decision: text('decision').notNull(),
+    // Model and prompt version that wrote the lesson, unset when written over MCP
+    writtenBy: text('written_by'),
     createdUtc: timestamp('created_utc', { mode: 'date', withTimezone: true })
       .notNull()
       .defaultNow(),

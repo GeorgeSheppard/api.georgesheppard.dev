@@ -1,11 +1,7 @@
 import { z } from 'zod';
-import { config } from '@config/index.js';
-import { logger } from '@core/telemetry/logger.js';
 import type { ContextWithUserId } from '@core/types/context.js';
-import { findDelivery } from '../../queries/delivery.js';
-import { insertLesson, markLessonEmailed } from '../../queries/lessons.js';
 import { LessonBlockSchema, LessonQuestionSchema } from '../../schemas.js';
-import { renderLessonEmail } from '../../views/lesson-email.js';
+import { deliverLesson } from '../../utils/deliver-lesson.js';
 
 export const CreateLessonRequestSchema = z.object({
   title: z.string().min(1).max(200),
@@ -35,32 +31,8 @@ export async function createLesson(
   c: ContextWithUserId,
   request: CreateLessonRequest
 ): Promise<CreateLessonResponse> {
-  const userId = c.get('userId');
-  const { db } = c.get('databaseClient');
-
-  const lesson = await insertLesson(db, { userId, ...request });
-  const quizUrl = new URL(`/learning-harness/quiz/${lesson.id}`, config.BACKEND_URL).href;
-  const stored = { lessonId: lesson.id, quizUrl, emailed: false };
-
-  // Anyone with an account can reach this tool, so only the learner triggers email
-  const delivery = await findDelivery(db);
-  if (!delivery?.sendTo || delivery.userId !== userId) {
-    logger.info(`Lesson ${lesson.id} stored without email: delivery is off for ${userId}`);
-    return stored;
-  }
-
-  try {
-    await c.get('emailClient').sendHtmlEmail({
-      from: 'LearningHarness <lessons@mail.georgesheppard.dev>',
-      to: [delivery.sendTo],
-      subject: lesson.title,
-      html: await renderLessonEmail(lesson, quizUrl),
-    });
-  } catch (error) {
-    logger.error(`Failed to email lesson ${lesson.id}:`, error);
-    return stored;
-  }
-
-  await markLessonEmailed(db, lesson.id);
-  return { ...stored, emailed: true };
+  return deliverLesson(c.get('databaseClient').db, c.get('emailClient'), {
+    userId: c.get('userId'),
+    ...request,
+  });
 }

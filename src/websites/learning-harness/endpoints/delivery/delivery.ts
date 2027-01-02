@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { enqueueLessonJob } from '@core/queue/client.js';
 import type { ContextWithUserId } from '@core/types/context.js';
 import { findDelivery, startDelivery, stopDelivery } from '../../queries/delivery.js';
 
@@ -27,7 +28,11 @@ export async function turnOnDelivery(
   { sendTo }: StartDelivery
 ): Promise<Delivery> {
   const started = await startDelivery(c.get('databaseClient').db, c.get('userId'), sendTo);
-  return started ? { status: 'on', sendTo } : { status: 'taken' };
+  if (!started) return { status: 'taken' };
+
+  // Writes today's lesson now rather than tomorrow; skipped if there already is one
+  enqueueLessonJob(c.get('queueClient'));
+  return { status: 'on', sendTo };
 }
 
 export async function turnOffDelivery(c: ContextWithUserId): Promise<void> {

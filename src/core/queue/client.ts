@@ -16,6 +16,7 @@ export interface QueueClient {
   channel: amqp.Channel;
   connection: amqp.ChannelModel;
   recommendationQueue: string;
+  lessonQueue: string;
   close(): Promise<void>;
 }
 
@@ -33,17 +34,23 @@ export function enqueueRecommendationJob(queueClient: QueueClient, job: Recommen
   );
 }
 
+export function enqueueLessonJob({ channel, lessonQueue }: QueueClient): void {
+  channel.sendToQueue(lessonQueue, Buffer.from('{}'), { persistent: true });
+}
+
 export async function createQueueClient(url: string): Promise<QueueClient> {
   const connection = await amqp.connect(url);
   const channel = await connection.createChannel();
 
   // Declare queues
   const recommendationQueue = 'recommendations';
+  const lessonQueue = 'lessons';
 
   await channel.assertQueue(recommendationQueue, { durable: true });
+  await channel.assertQueue(lessonQueue, { durable: true });
 
   const callback = async (observableResult: ObservableResult) => {
-    for (const queue of [recommendationQueue]) {
+    for (const queue of [recommendationQueue, lessonQueue]) {
       try {
         const { messageCount } = await channel.checkQueue(queue);
         observableResult.observe(messageCount, { queue });
@@ -58,6 +65,7 @@ export async function createQueueClient(url: string): Promise<QueueClient> {
     channel,
     connection,
     recommendationQueue,
+    lessonQueue,
     close: async () => {
       queueDepthGauge.removeCallback(callback);
       await channel.close();

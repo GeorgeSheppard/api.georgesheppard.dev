@@ -5,6 +5,7 @@ export const ALLOWED_FRONTEND_URLS = [
   'https://shelfie.georgesheppard.dev',
   'https://flights.georgesheppard.dev',
   'https://platform.georgesheppard.dev',
+  'https://learning-harness.georgesheppard.dev',
 ];
 
 const allowedOrigins = new Set(ALLOWED_FRONTEND_URLS.map((url) => new URL(url).origin));

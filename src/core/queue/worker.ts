@@ -1,8 +1,11 @@
 import '@core/telemetry/init.js';
 import amqp from 'amqplib';
-import { createQueueClient } from './client.js';
+import { createQueueClient, enqueueLessonJob } from './client.js';
 import { createDatabaseClient } from '@core/database/client.js';
 import { processRecommendationJob } from '@websites/shelfie/workers/recommendation-worker.js';
+import { processLessonJob } from '@websites/learning-harness/workers/lesson-worker.js';
+import { scheduleLessons } from '@websites/learning-harness/utils/schedule.js';
+import { ClaudeCodeClient } from '@core/utils/claude-code-client.js';
 import { config } from '@config/index.js';
 import { MailgunClient } from '@core/utils/mailgun.js';
 import { OpenAIRecommender } from '@core/utils/openai-recommender.js';
@@ -34,7 +37,8 @@ async function main() {
   const databaseClient = await createDatabaseClient(config.DATABASE_URL);
   const emailClient = new MailgunClient();
   const recommender = new OpenAIRecommender();
-  const { channel, recommendationQueue } = queueClient;
+  const claudeCode = new ClaudeCodeClient(config.CLAUDE_CODE_OAUTH_TOKEN);
+  const { channel, recommendationQueue, lessonQueue } = queueClient;
 
   // Set prefetch to 1 to ensure fair distribution
   await channel.prefetch(1);
@@ -57,9 +61,30 @@ async function main() {
 
   logger.info('Recommendation worker started');
 
+  await channel.consume(lessonQueue, async (msg) => {
+    if (!msg) return;
+
+    try {
+      const outcome = await processLessonJob(databaseClient, emailClient, claudeCode);
+      logger.info(`Lesson job finished: ${outcome}`);
+    } catch (err) {
+      logger.error(`Lesson job failed:`, err);
+      requeueOrDrop(channel, lessonQueue, msg, 'Lesson job');
+    } finally {
+      // Acknowledged last so lessons run one at a time and a restart resumes the job
+      channel.ack(msg);
+    }
+  });
+
+  const stopSchedulingLessons = scheduleLessons(() => enqueueLessonJob(queueClient));
+
+  logger.info('Lesson worker started');
+
   // Graceful shutdown
   const shutdown = async (signal: string) => {
     logger.info(`${signal} received. Shutting down workers...`);
+
+    stopSchedulingLessons();
 
     try {
       await Promise.all([queueClient.close(), databaseClient.close()]);
