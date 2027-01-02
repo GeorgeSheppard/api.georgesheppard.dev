@@ -17,7 +17,7 @@ import type { LessonPlan } from '../utils/lesson-plan.js';
 export const LESSON_MODEL = 'claude-opus-5-6';
 
 // Bump when a prompt or its inputs change, so lessons can be compared across versions
-export const PROMPT_VERSION = 6;
+export const PROMPT_VERSION = 7;
 
 const NewTopicSchema = z.object({
   id: z
@@ -121,6 +121,12 @@ const TUTOR = `You are a private tutor for one learner. Each day they read a sho
 
 const MAP = `The map holds lesson-sized topics. A link means that "to" builds on "from". Each topic's status is worked out from quiz answers by a fixed rule. "ready" means right once with at least 70% confidence, which opens the topics that build on it. "solid" means right again at least a week later. A wrong answer sets it back to "learning". A partly right answer does not count as right.`;
 
+const PURPOSE = `The preferences say what they want to learn and why, in their own words. Let the reason decide what to teach and how, not how a textbook or course would cover the subject:
+- To use it at work: each topic is something to do, decide or judge there. Bring in theory only where a decision depends on it, and say which one.
+- To pass an interview or exam: practise what it asks for, in its format, such as an open design question with trade-offs to defend.
+- To understand or enjoy it: follow the ideas.
+Their text may cover several subjects. Apply to each only the parts that fit it, and what a subject's "background" says to that subject alone.`;
+
 const QUESTIONS = `- Ask questions that need the idea applied to a new situation, not recalled. Never reuse an example from the lesson or an earlier quiz.
 - Wrong options should be mistakes a thoughtful person would make. Do not give the answer away.
 - Put in "rightAnswer" the points an answer must contain to be right, decided now, before seeing any answer. The learner sees them after submitting, so write them as a short model answer.
@@ -129,6 +135,9 @@ const QUESTIONS = `- Ask questions that need the idea applied to a new situation
 export const DRAFT_MAP_PROMPT = `${TUTOR} It holds their preferences and any lessons so far.
 
 Draft the map of topics that leads from what they know now to what they want to be able to do. ${MAP}
+
+${PURPOSE}
+
 - Include the topics the lessons so far have covered, and the route ahead.
 - When the preferences list "subjects", use their names exactly as the areas, with no others. Otherwise choose two to five areas.
 - Use 15 to 25 topics. Each should take one or two short lessons.
@@ -159,6 +168,8 @@ export const UNIT_PROMPT = `${TUTOR} It holds their preferences, the map of topi
 
 ${MAP}
 
+${PURPOSE}
+
 Plan their next unit in that subject: a few weeks that end in something real they make or decide.
 - Start from the outcome, something they want to be able to do. Then write the task that would prove it, such as a one-page plan for a real decision of their own. Then choose only the topics that the task needs.
 - The task must fit one lesson's quiz, answered in writing. It should use their real work or life where the preferences allow.
@@ -169,6 +180,8 @@ Plan their next unit in that subject: a few weeks that end in something real the
 export const NEXT_LESSON_PROMPT = `${TUTOR} It holds the plan for today's lesson, their preferences, the map of topics with the current units, and their recent lessons, newest first, with their answers, the thinking behind them, their confidence in each from 0 to 100%, how hard it felt and what they asked for next.
 
 ${MAP}
+
+${PURPOSE}
 
 The plan has already fixed the kind of lesson. Follow it.
 
@@ -218,16 +231,19 @@ export const PLACEMENT_PROMPT = `${TUTOR} It holds a "subject" they want to lear
 
 ${MAP}
 
+${PURPOSE}
+
 Write a placement quiz that finds where in this subject their lessons should start. There is no lesson with it.
 
 First make sure the map covers the subject:
 - It needs 12 to 20 topics that lead from a level they should find easy, judging by their background, to what they want to be able to do. Add the missing ones in mapChange, with the subject as their area. Each should take one or two short lessons.
-- Include the foundations that the later topics rest on, even ones they probably know, so that the quiz can show it.
+- Include only the foundations that the later topics rest on, even ones they probably know, so that the quiz can show it.
 - Link a topic only to what it truly cannot be understood without, including topics in other subjects. Never make a loop.
 
 Then write 8 to 15 questions:
 - Together they should test most of the subject's topics, easiest first. Spend most of them around the level the background suggests, with some clearly below and some clearly above it.
 - Treat the background as a guide to where to look, never as proof. Someone who learned it years ago may have kept the ideas and lost the methods, so test both.
+- Set questions in the situations they want the subject for.
 - Prefer questions that need several topics at once. Name in "topicIds" every topic on the map that a right answer must show, and no others. They are judged one by one.
 - A "rightAnswer" covers each of those topics.
 - About a third have no options, so they have to work something out or explain their reasoning.
