@@ -6,6 +6,10 @@ export function toLesson({ lesson, response }: LessonWithResponse): Lesson {
   return LessonSchema.parse({
     ...lesson,
     topicId: lesson.topicId ?? undefined,
+    purpose: lesson.purpose ?? undefined,
+    questions: response
+      ? lesson.questions
+      : lesson.questions.map((question) => ({ ...question, rightAnswer: undefined })),
     createdUtc: lesson.createdUtc.toISOString(),
     emailed: lesson.emailedUtc !== null,
     response: response

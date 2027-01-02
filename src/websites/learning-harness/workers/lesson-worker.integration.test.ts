@@ -5,7 +5,13 @@ import { createTestApp } from '@test/utils/app.js';
 import { createMockEmailClient } from '@test/mocks/email.js';
 import { signJwt } from '@core/utils/jwt.js';
 import type { DatabaseClient } from '@core/database/client.js';
-import { lessonDelivery, lessonResponses, lessons, topics } from '@core/database/schema/index.js';
+import {
+  lessonDelivery,
+  lessonResponses,
+  lessons,
+  topics,
+  units,
+} from '@core/database/schema/index.js';
 import type { StructuredPrompt } from '@core/utils/claude-code-client.js';
 import {
   DRAFT_MAP_PROMPT,
@@ -16,6 +22,8 @@ import {
   NextLesson,
   TOPIC_QUIZ_PROMPT,
   TopicQuiz,
+  UNIT_PROMPT,
+  UnitPlan,
 } from '../agent/prompt.js';
 import { startDelivery, stopDelivery } from '../queries/delivery.js';
 import { findLessonHistory, insertLesson, insertLessonResponse } from '../queries/lessons.js';
@@ -40,7 +48,27 @@ const draft: DraftMap = {
 };
 const noChange = { topics: [], addLinks: [], removeLinks: [], reason: '' };
 const nextLesson: NextLesson = {
-  lesson: { ...lesson, topicId: 'base-rates' },
+  lesson: {
+    ...lesson,
+    topicId: 'base-rates',
+    openingQuestions: ['What did you learn last time?', 'What will matter most?'],
+    questions: [
+      {
+        ...lesson.questions[0],
+        topicIds: ['base-rates', 'not-on-the-map'],
+        rightAnswer: 'It is rare to begin with',
+      },
+    ],
+  },
+  mapChange: noChange,
+};
+const unitPlan: UnitPlan = {
+  unit: {
+    name: 'Weigh the evidence',
+    outcome: 'Judge a claim',
+    task: 'Judge one from your work',
+    topicIds: ['base-rates', 'selection', 'not-on-the-map'],
+  },
   mapChange: noChange,
 };
 const mark = (lessonId: string, result: 'right' | 'wrong' = 'right'): Marking['marks'][number] => ({
@@ -54,11 +82,18 @@ const mark = (lessonId: string, result: 'right' | 'wrong' = 'right'): Marking['m
 });
 
 function tutor(
-  output: { draft?: DraftMap; marks?: Marking['marks']; next?: NextLesson; quiz?: TopicQuiz } = {}
+  output: {
+    draft?: DraftMap;
+    unit?: UnitPlan;
+    marks?: Marking['marks'];
+    next?: NextLesson;
+    quiz?: TopicQuiz;
+  } = {}
 ) {
   const replies = new Map<string, unknown>([
     [DRAFT_MAP_PROMPT, output.draft ?? draft],
     [MARKING_PROMPT, { marks: output.marks ?? [] }],
+    [UNIT_PROMPT, output.unit ?? unitPlan],
     [NEXT_LESSON_PROMPT, output.next ?? nextLesson],
     [TOPIC_QUIZ_PROMPT, output.quiz],
   ]);
@@ -90,6 +125,7 @@ describe('processLessonJob', () => {
   test.afterEach(async ({ dbClient }) => {
     await dbClient.db.delete(lessons);
     await dbClient.db.delete(topics);
+    await dbClient.db.delete(units);
     await dbClient.db.delete(lessonDelivery);
   });
 
@@ -125,12 +161,14 @@ describe('processLessonJob', () => {
 
     expect(promptsFor(NEXT_LESSON_PROMPT)).toMatchObject([
       {
+        plan: { purpose: 'review', reviewTopicIds: ['base-rates'] },
         preferences: { minutesPerLesson: 10 },
         map: {
           topics: [
-            { id: 'base-rates', status: 'solid' },
-            { id: 'selection', status: 'new', ready: true },
+            { id: 'base-rates', status: 'ready' },
+            { id: 'selection', status: 'new', open: true },
           ],
+          unit: { task: 'Judge one from your work', topicIds: ['selection'] },
         },
         lessons: [{ id: unmarked, response: { answers } }, { id: marked }],
       },
@@ -140,6 +178,8 @@ describe('processLessonJob', () => {
     expect(latest.lesson).toMatchObject({
       decision: 'Builds on the last answer',
       topicId: 'base-rates',
+      purpose: 'review',
+      questions: [{ topicIds: ['base-rates'], rightAnswer: 'It is rare to begin with' }],
       mapChange: { reason: 'Confuses the two' },
     });
     expect(latest.lesson.writtenBy).toMatch(/prompt-v\d+$/);
@@ -160,6 +200,37 @@ describe('processLessonJob', () => {
       { result: 'right', confidence: 90 },
       { result: 'right', confidence: 90 },
     ]);
+  });
+
+  test('ends a unit with its task, then plans the next', async ({ dbClient }) => {
+    const { db } = dbClient;
+    const run = async (tutoring: ReturnType<typeof tutor>) => {
+      await db.update(lessons).set({ createdUtc: daysAgo(2) });
+      return processLessonJob(dbClient, createMockEmailClient(), tutoring.generator);
+    };
+    const unit = { ...unitPlan.unit, topicIds: ['base-rates'] };
+    const first = tutor({ unit: { unit, mapChange: noChange } });
+    await run(first);
+    expect(first.promptsFor(NEXT_LESSON_PROMPT)).toMatchObject([
+      { plan: { purpose: 'new-topic', topicIds: ['base-rates'], finishesUnit: false } },
+    ]);
+
+    const [{ lesson: taught }] = await findLessonHistory(db, userId, 1);
+    await insertLessonResponse(db, taught.id, { answers });
+    const second = tutor({ marks: [mark(taught.id)] });
+    await run(second);
+    expect(second.promptsFor(UNIT_PROMPT)).toEqual([]);
+    expect(second.promptsFor(NEXT_LESSON_PROMPT)).toMatchObject([
+      { plan: { purpose: 'apply', topicIds: ['base-rates'], finishesUnit: true } },
+    ]);
+    expect((await findMap(dbClient)).unit).toBeUndefined();
+
+    const third = tutor();
+    await run(third);
+    expect(third.promptsFor(UNIT_PROMPT)).toMatchObject([
+      { finishedUnits: [{ name: unit.name, task: unit.task }] },
+    ]);
+    expect((await findMap(dbClient)).unit?.topicIds).toEqual(['selection']);
   });
 
   test('sends one lesson a day and waits after three unanswered', async ({ dbClient }) => {
@@ -191,7 +262,16 @@ describe('processLessonJob', () => {
 
     const { title, questions, decision } = lesson;
     const emailClient = createMockEmailClient();
-    const first = tutor({ quiz: { title, questions, decision } });
+    const first = tutor({
+      quiz: {
+        title,
+        questions: questions.map((question) => ({
+          ...question,
+          rightAnswer: 'Common things are common',
+        })),
+        decision,
+      },
+    });
     expect(await processLessonJob(dbClient, emailClient, first.generator)).toBe('already-sent');
     expect(emailClient.sendHtmlEmail).not.toHaveBeenCalled();
 
@@ -203,7 +283,7 @@ describe('processLessonJob', () => {
 
     const [answered] = (await findMap(dbClient)).topics;
     expect(answered).toMatchObject({
-      status: 'learning',
+      status: 'ready',
       openQuizId: undefined,
       evidence: [{ lessonId: quizId, result: 'right' }],
     });
@@ -229,7 +309,7 @@ describe('processLessonJob', () => {
       return processLessonJob(
         dbClient,
         createMockEmailClient(),
-        tutor({ next: { lesson: { ...lesson, topicId }, mapChange: noChange } }).generator
+        tutor({ next: { ...nextLesson, lesson: { ...nextLesson.lesson, topicId } } }).generator
       );
     };
     expect(await deliver('made-up')).toBe('delivered');

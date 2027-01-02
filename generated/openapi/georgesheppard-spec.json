@@ -4031,8 +4031,23 @@
                           "topicId": {
                             "type": "string"
                           },
+                          "purpose": {
+                            "type": "string",
+                            "enum": [
+                              "new-topic",
+                              "review",
+                              "apply"
+                            ]
+                          },
                           "title": {
                             "type": "string"
+                          },
+                          "openingQuestions": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "To think about before reading"
                           },
                           "body": {
                             "type": "array",
@@ -4078,6 +4093,18 @@
                                     "minLength": 1
                                   },
                                   "minItems": 2
+                                },
+                                "topicIds": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "description": "The topics it tests"
+                                },
+                                "rightAnswer": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "What a right answer must contain. Hidden from the learner until they submit"
                                 }
                               },
                               "required": [
@@ -4174,6 +4201,7 @@
                           "id",
                           "kind",
                           "title",
+                          "openingQuestions",
                           "body",
                           "questions",
                           "decision",
@@ -4255,8 +4283,23 @@
                     "topicId": {
                       "type": "string"
                     },
+                    "purpose": {
+                      "type": "string",
+                      "enum": [
+                        "new-topic",
+                        "review",
+                        "apply"
+                      ]
+                    },
                     "title": {
                       "type": "string"
+                    },
+                    "openingQuestions": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "To think about before reading"
                     },
                     "body": {
                       "type": "array",
@@ -4302,6 +4345,18 @@
                               "minLength": 1
                             },
                             "minItems": 2
+                          },
+                          "topicIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "The topics it tests"
+                          },
+                          "rightAnswer": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "What a right answer must contain. Hidden from the learner until they submit"
                           }
                         },
                         "required": [
@@ -4398,6 +4453,7 @@
                     "id",
                     "kind",
                     "title",
+                    "openingQuestions",
                     "body",
                     "questions",
                     "decision",
@@ -4805,13 +4861,18 @@
                             "enum": [
                               "new",
                               "learning",
+                              "ready",
                               "solid"
                             ],
-                            "description": "Worked out from the quiz answers; \"new\" until a lesson or answer touches it"
+                            "description": "Worked out from quiz answers: \"ready\" when right once with confidence, \"solid\" when right again at least a week later"
                           },
-                          "ready": {
+                          "open": {
                             "type": "boolean",
-                            "description": "Not solid yet, and everything it builds on is solid"
+                            "description": "Can be taught: everything it builds on has been answered right once"
+                          },
+                          "reviewDueUtc": {
+                            "type": "string",
+                            "description": "When to ask about it again"
                           },
                           "lessonRequested": {
                             "type": "boolean"
@@ -4871,7 +4932,7 @@
                           "summary",
                           "area",
                           "status",
-                          "ready",
+                          "open",
                           "lessonRequested",
                           "quizRequested",
                           "evidence"
@@ -4896,6 +4957,35 @@
                         ],
                         "description": "\"to\" builds on \"from\""
                       }
+                    },
+                    "unit": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "outcome": {
+                          "type": "string",
+                          "description": "What the learner will be able to do"
+                        },
+                        "task": {
+                          "type": "string",
+                          "description": "The real task the unit ends in"
+                        },
+                        "topicIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "outcome",
+                        "task",
+                        "topicIds"
+                      ],
+                      "description": "The unfinished unit"
                     }
                   },
                   "required": [
@@ -5000,13 +5090,18 @@
                             "enum": [
                               "new",
                               "learning",
+                              "ready",
                               "solid"
                             ],
-                            "description": "Worked out from the quiz answers; \"new\" until a lesson or answer touches it"
+                            "description": "Worked out from quiz answers: \"ready\" when right once with confidence, \"solid\" when right again at least a week later"
                           },
-                          "ready": {
+                          "open": {
                             "type": "boolean",
-                            "description": "Not solid yet, and everything it builds on is solid"
+                            "description": "Can be taught: everything it builds on has been answered right once"
+                          },
+                          "reviewDueUtc": {
+                            "type": "string",
+                            "description": "When to ask about it again"
                           },
                           "lessonRequested": {
                             "type": "boolean"
@@ -5066,7 +5161,7 @@
                           "summary",
                           "area",
                           "status",
-                          "ready",
+                          "open",
                           "lessonRequested",
                           "quizRequested",
                           "evidence"
@@ -5091,6 +5186,35 @@
                         ],
                         "description": "\"to\" builds on \"from\""
                       }
+                    },
+                    "unit": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "outcome": {
+                          "type": "string",
+                          "description": "What the learner will be able to do"
+                        },
+                        "task": {
+                          "type": "string",
+                          "description": "The real task the unit ends in"
+                        },
+                        "topicIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "outcome",
+                        "task",
+                        "topicIds"
+                      ],
+                      "description": "The unfinished unit"
                     }
                   },
                   "required": [

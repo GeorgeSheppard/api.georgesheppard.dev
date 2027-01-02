@@ -22,7 +22,7 @@ function renderLessonBody(blocks: LessonBlock[]) {
 }
 
 export async function renderLessonEmail(
-  lesson: Pick<LessonRow, 'title' | 'body' | 'questions'>,
+  lesson: Pick<LessonRow, 'title' | 'openingQuestions' | 'body' | 'questions'>,
   quizUrl: string
 ): Promise<string> {
   // Inline, so the lesson needs no connection on the e-reader
@@ -37,6 +37,13 @@ export async function renderLessonEmail(
       <body>
         <article>
           <h1>${lesson.title}</h1>
+          ${lesson.openingQuestions.length > 0 &&
+          html`<h2>Before you read</h2>
+            <p>Answer these in your head first.</p>
+            <ol>
+              ${lesson.openingQuestions.map((question) => html`<li>${question}</li>`)}
+            </ol>
+            <hr />`}
           ${renderLessonBody(lesson.body)}
           <h2>Quiz</h2>
           <p>

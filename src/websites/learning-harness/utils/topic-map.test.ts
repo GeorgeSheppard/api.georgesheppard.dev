@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { AnswerResult } from '@core/types/lesson.js';
 import type { Evidence, StoredMap, TopicRow } from '../queries/topics.js';
-import { cleanMapChange, isSolid, toTopicMap } from './topic-map.js';
+import { cleanMapChange, progressOf, toTopicMap } from './topic-map.js';
 
 const answer = (
   lessonId: string,
   result: AnswerResult,
   confidence: number,
-  topicId = 'loops'
+  topicId = 'loops',
+  day = '2027-01-02'
 ): Evidence => ({
   userId: 'learner',
   lessonId,
@@ -16,7 +17,7 @@ const answer = (
   result,
   confidence,
   note: '',
-  answeredUtc: new Date('2027-01-02T10:00:00Z'),
+  answeredUtc: new Date(`${day}T10:00:00Z`),
 });
 
 const topic = (id: string): TopicRow => ({
@@ -25,74 +26,134 @@ const topic = (id: string): TopicRow => ({
   name: id,
   summary: id,
   area: 'Systems',
+  unitId: null,
   lessonRequested: false,
   quizRequested: false,
   createdUtc: new Date(),
 });
 
-describe('isSolid', () => {
-  it.each<[string, Evidence[], boolean]>([
-    ['no answers', [], false],
-    ['one right lesson', [answer('a', 'right', 100)], false],
+describe('progressOf', () => {
+  const on = (day: string, result: AnswerResult, confidence = 90) =>
+    answer(day, result, confidence, 'loops', day);
+
+  it.each<[string, Evidence[], number, boolean, string | undefined]>([
+    ['no answers', [], 0, false, undefined],
+    ['right but unsure', [on('2027-01-01', 'right', 69)], 0, false, '2027-01-08'],
+    ['partly right', [on('2027-01-01', 'partly')], 0, false, '2027-01-08'],
+    ['right and sure', [on('2027-01-01', 'right', 70)], 1, true, '2027-01-08'],
     [
-      'two right answers in one lesson',
-      [answer('a', 'right', 100), answer('a', 'right', 100)],
-      false,
-    ],
-    [
-      'two right lessons, sure at the end',
-      [answer('a', 'right', 10), answer('b', 'right', 70)],
+      'right again too soon',
+      [on('2027-01-01', 'right'), on('2027-01-07', 'right')],
+      1,
       true,
+      '2027-01-08',
     ],
     [
-      'two right lessons, unsure at the end',
-      [answer('a', 'right', 90), answer('b', 'right', 69)],
-      false,
-    ],
-    [
-      'partly right at the end',
-      [answer('a', 'right', 90), answer('b', 'right', 90), answer('c', 'partly', 90)],
-      false,
-    ],
-    [
-      'a partly right answer in between',
-      [answer('a', 'right', 90), answer('b', 'partly', 90), answer('c', 'right', 90)],
+      'right again a week later',
+      [on('2027-01-01', 'right'), on('2027-01-08', 'right')],
+      2,
       true,
+      '2027-02-07',
     ],
     [
-      'one right lesson after a wrong one',
-      [answer('a', 'right', 90), answer('b', 'wrong', 90), answer('c', 'right', 90)],
-      false,
+      'right a third time',
+      [on('2027-01-01', 'right'), on('2027-01-08', 'right'), on('2027-02-07', 'right')],
+      3,
+      true,
+      '2027-05-08',
     ],
     [
-      'a right and a wrong answer in the last lesson',
-      [answer('a', 'right', 90), answer('b', 'right', 90), answer('b', 'wrong', 90)],
-      false,
+      'partly right between two right answers',
+      [on('2027-01-01', 'right'), on('2027-01-08', 'partly'), on('2027-01-15', 'right')],
+      2,
+      true,
+      '2027-02-14',
     ],
-  ])('%s', (_, evidence, expected) => expect(isSolid(evidence)).toBe(expected));
+    [
+      'wrong after being solid',
+      [on('2027-01-01', 'right'), on('2027-01-08', 'right'), on('2027-02-07', 'wrong', 20)],
+      0,
+      true,
+      '2027-02-14',
+    ],
+    ['wrong and sure', [on('2027-01-01', 'wrong', 70)], 0, false, '2027-01-04'],
+    [
+      'right after a wrong answer',
+      [on('2027-01-01', 'right'), on('2027-01-08', 'wrong'), on('2027-01-11', 'right')],
+      1,
+      true,
+      '2027-01-18',
+    ],
+    [
+      'right and wrong in one lesson',
+      [on('2027-01-01', 'right'), on('2027-01-01', 'wrong', 40)],
+      0,
+      false,
+      '2027-01-08',
+    ],
+  ])('%s', (_, evidence, rights, opened, due) => {
+    const progress = progressOf(evidence);
+    expect(progress).toMatchObject({ rights, opened });
+    expect(progress.reviewDue?.toISOString().slice(0, 10)).toBe(due);
+  });
+
+  it('counts a week in days, not hours', () => {
+    const early = { ...on('2027-01-08', 'right'), answeredUtc: new Date('2027-01-08T06:45:00Z') };
+    expect(progressOf([on('2027-01-01', 'right'), early]).rights).toBe(2);
+  });
 });
 
 describe('toTopicMap', () => {
-  it('works out status, readiness and open quizzes', () => {
+  it('works out status, what is open, the unit and open quizzes', () => {
+    const unit = {
+      id: 'u1',
+      userId: 'learner',
+      name: 'Loops at work',
+      outcome: 'Spot them',
+      task: 'Draw one',
+      createdUtc: new Date(),
+      finishedUtc: null,
+    };
     const map: StoredMap = {
-      topics: ['loops', 'delays', 'leverage', 'stocks'].map(topic),
+      topics: [
+        { ...topic('loops'), unitId: 'u1' },
+        { ...topic('delays'), unitId: 'u1' },
+        { ...topic('leverage'), unitId: 'finished' },
+        topic('stocks'),
+        topic('limits'),
+      ],
       links: [
         { from: 'loops', to: 'delays' },
         { from: 'delays', to: 'leverage' },
+        { from: 'stocks', to: 'limits' },
       ],
-      evidence: [answer('a', 'right', 90), answer('b', 'right', 90)],
+      unit,
+      evidence: [
+        answer('a', 'right', 90),
+        answer('b', 'right', 90, 'stocks'),
+        answer('c', 'right', 90, 'loops', '2027-01-09'),
+        answer('d', 'wrong', 90, 'stocks', '2027-01-10'),
+      ],
       written: [
         { id: 'l1', kind: 'lesson', topicId: 'delays', answered: false },
-        { id: 'z1', kind: 'quiz', topicId: 'stocks', answered: false },
+        { id: 'z1', kind: 'quiz', topicId: 'limits', answered: false },
         { id: 'z2', kind: 'quiz', topicId: 'loops', answered: true },
       ],
     };
-    expect(toTopicMap(map).topics).toMatchObject([
-      { id: 'loops', status: 'solid', ready: false, openQuizId: undefined },
-      { id: 'delays', status: 'learning', ready: true },
-      { id: 'leverage', status: 'new', ready: false },
-      { id: 'stocks', status: 'new', ready: true, openQuizId: 'z1' },
+    const { topics, unit: shown } = toTopicMap(map);
+    expect(topics).toMatchObject([
+      { id: 'loops', status: 'solid', open: true, openQuizId: undefined },
+      { id: 'delays', status: 'learning', open: true, reviewDueUtc: undefined },
+      { id: 'leverage', status: 'new', open: false },
+      { id: 'stocks', status: 'learning', reviewDueUtc: '2027-01-13T10:00:00.000Z' },
+      { id: 'limits', status: 'new', open: true, openQuizId: 'z1' },
     ]);
+    expect(shown).toEqual({
+      name: 'Loops at work',
+      outcome: 'Spot them',
+      task: 'Draw one',
+      topicIds: ['loops', 'delays'],
+    });
   });
 });
 

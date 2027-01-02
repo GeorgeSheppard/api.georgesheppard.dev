@@ -9,6 +9,7 @@ import {
   buildMarkingPrompt,
   buildNextLessonPrompt,
   buildTopicQuizPrompt,
+  buildUnitPrompt,
   DRAFT_MAP_PROMPT,
   DraftMapSchema,
   LESSON_MODEL,
@@ -19,6 +20,8 @@ import {
   PROMPT_VERSION,
   TOPIC_QUIZ_PROMPT,
   TopicQuizSchema,
+  UNIT_PROMPT,
+  UnitPlanSchema,
 } from '../agent/prompt.js';
 import {
   DEFAULT_PREFERENCES,
@@ -35,14 +38,19 @@ import {
 import { findPreferences } from '../queries/preferences.js';
 import {
   clearQuizRequest,
+  findFinishedUnits,
   findStoredMap,
+  finishUnit,
   insertEvidence,
+  insertUnit,
   saveMapChange,
   setLessonRequested,
 } from '../queries/topics.js';
+import type { StoredMap } from '../queries/topics.js';
 import type { TopicMap } from '../schemas.js';
 import { deliverLesson } from '../utils/deliver-lesson.js';
 import { latestLessonTime } from '../utils/schedule.js';
+import { isLearned, planLesson } from '../utils/lesson-plan.js';
 import { toLesson } from '../utils/lesson.js';
 import { cleanMapChange, toTopicMap } from '../utils/topic-map.js';
 
@@ -93,27 +101,47 @@ export async function processLessonJob(
     return finish('waiting-for-answers');
   }
 
+  if (!map.unit) {
+    await startUnit(db, generator, userId, preferences, map, history);
+    map = await findStoredMap(db, userId);
+  }
+  const topicMap = toTopicMap(map);
+  const plan = planLesson(
+    topicMap,
+    sent.map(({ lesson }) => lesson.purpose),
+    now
+  );
+
   const { lesson, mapChange } = await generator.generate({
     model: LESSON_MODEL,
     system: NEXT_LESSON_PROMPT,
-    prompt: buildNextLessonPrompt(preferences, toTopicMap(map), history.map(toLesson), now),
+    prompt: buildNextLessonPrompt(plan, preferences, topicMap, history.map(toLesson), now),
     schema: NextLessonSchema,
   });
 
   const change = cleanMapChange(map, mapChange);
   await saveMapChange(db, userId, change);
-  const isOnMap = [...map.topics, ...change.topics].some(({ id }) => id === lesson.topicId);
-  if (!isOnMap) logger.warn(`Lesson written for a topic that is not on the map: ${lesson.topicId}`);
+  const known = new Set([...map.topics, ...change.topics].map(({ id }) => id));
+  const topicId = lesson.topicId && known.has(lesson.topicId) ? lesson.topicId : null;
+  if (plan.purpose === 'new-topic' && !topicId) {
+    logger.warn(`Lesson written for a topic that is not on the map: ${lesson.topicId}`);
+  }
 
   await deliverLesson(db, emailClient, {
     userId,
     ...lesson,
-    topicId: isOnMap ? lesson.topicId : null,
+    questions: lesson.questions.map((question) => ({
+      ...question,
+      topicIds: question.topicIds.filter((id) => known.has(id)),
+    })),
+    topicId,
+    purpose: plan.purpose,
     mapChange:
       change.topics.length + change.addLinks.length + change.removeLinks.length ? change : null,
     writtenBy: WRITTEN_BY,
   });
-  if (isOnMap) await setLessonRequested(db, userId, lesson.topicId, false);
+  if (topicId) await setLessonRequested(db, userId, topicId, false);
+  if (plan.finishesUnit && map.unit) await finishUnit(db, map.unit.id);
   return finish('delivered');
 }
 
@@ -157,7 +185,8 @@ async function updateMap(
     if (draft) await saveMapChange(tx, userId, draft);
 
     for (const { lessonId, feedback, evidence } of marks) {
-      const response = toMark.find(({ id }) => id === lessonId)?.response;
+      const quiz = toMark.find(({ id }) => id === lessonId);
+      const response = quiz?.response;
       if (!response) continue;
       if (!response.feedback) await updateLessonFeedback(tx, userId, lessonId, feedback);
 
@@ -166,11 +195,44 @@ async function updateMap(
         evidence.flatMap(({ questionId, topicId, result, note }) => {
           const answer = response.answers.find((given) => given.questionId === questionId);
           if (!answer || !topics.some(({ id }) => id === topicId)) return [];
+          const tested = quiz.questions.find(({ id }) => id === questionId)?.topicIds;
+          if (tested?.length && !tested.includes(topicId)) return [];
           const { confidence } = answer;
           return [{ userId, lessonId, questionId, topicId, result, confidence, note }];
         })
       );
     }
+  });
+}
+
+async function startUnit(
+  db: Db,
+  generator: StructuredGenerator,
+  userId: string,
+  preferences: Preferences,
+  stored: StoredMap,
+  history: LessonWithResponse[]
+): Promise<void> {
+  const topicMap = toTopicMap(stored);
+  const { unit, mapChange } = await generator.generate({
+    model: LESSON_MODEL,
+    system: UNIT_PROMPT,
+    prompt: buildUnitPrompt(
+      preferences,
+      topicMap,
+      await findFinishedUnits(db, userId),
+      history.map(toLesson)
+    ),
+    schema: UnitPlanSchema,
+  });
+  const change = cleanMapChange(stored, mapChange);
+  const toLearn = [...topicMap.topics.filter((topic) => !isLearned(topic)), ...change.topics];
+  const topicIds = unit.topicIds.filter((topicId) => toLearn.some(({ id }) => id === topicId));
+
+  await db.transaction(async (tx) => {
+    await saveMapChange(tx, userId, change);
+    if (topicIds.length) await insertUnit(tx, userId, { ...unit, topicIds });
+    else logger.warn(`Unit planned without anything left to learn: ${unit.name}`);
   });
 }
 
@@ -190,6 +252,7 @@ async function writeRequestedQuizzes(
     await db.transaction(async (tx) => {
       await insertLesson(tx, {
         ...quiz,
+        questions: quiz.questions.map((question) => ({ ...question, topicIds: [topic.id] })),
         userId,
         kind: 'quiz',
         topicId: topic.id,

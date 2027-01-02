@@ -14,7 +14,9 @@ export interface LessonWithResponse {
 }
 
 export type NewLesson = Pick<LessonRow, 'userId' | 'title' | 'body' | 'questions' | 'decision'> &
-  Partial<Pick<LessonRow, 'kind' | 'topicId' | 'writtenBy' | 'mapChange'>>;
+  Partial<
+    Pick<LessonRow, 'kind' | 'topicId' | 'purpose' | 'openingQuestions' | 'writtenBy' | 'mapChange'>
+  >;
 
 export async function insertLesson(db: Db, lesson: NewLesson): Promise<LessonRow> {
   const [row] = await db.insert(lessons).values(lesson).returning();

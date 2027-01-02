@@ -2,60 +2,107 @@ import type { MapChange, TopicLink } from '@core/types/lesson.js';
 import type { Evidence, StoredMap } from '../queries/topics.js';
 import type { Topic, TopicMap } from '../schemas.js';
 
-const LESSONS_TO_BE_SOLID = 2;
 const SURE_PERCENT = 70;
+const DAY_MS = 86_400_000;
+const SOLID_AFTER_DAYS = 7;
+const RECHECK_DAYS = 7;
+const RECHECK_CONFIDENT_MISTAKE_DAYS = 3;
+// After the first, second and every later right answer
+const REVIEW_GAPS_DAYS = [7, 30, 90];
 
-/**
- * Right in two different lessons or quizzes since the last wrong answer, and sure the latest time.
- * A lesson only counts as right when every answer on the topic was.
- */
-export function isSolid(evidence: Evidence[]): boolean {
+const addDays = (date: Date, days: number) => new Date(date.getTime() + days * DAY_MS);
+
+// Whole days, so a quiz answered a few hours earlier in the day a week later still counts
+export const daysBetween = (from: Date, to: Date) =>
+  Math.floor(to.getTime() / DAY_MS) - Math.floor(from.getTime() / DAY_MS);
+
+export interface Progress {
+  /** Right answers with confidence, each at least a week apart, since the last wrong one */
+  rights: number;
+  /** Was right with confidence at any time, which opens the topics that build on it for good */
+  opened: boolean;
+  reviewDue?: Date;
+}
+
+/** A lesson or quiz only counts as right when every answer on the topic was, with confidence. */
+export function progressOf(evidence: Evidence[]): Progress {
   const byLesson = new Map<string, Evidence[]>();
   for (const entry of evidence) {
     byLesson.set(entry.lessonId, [...(byLesson.get(entry.lessonId) ?? []), entry]);
   }
-  const lessons = [...byLesson.values()];
-  const isRight = (entries: Evidence[]) => entries.every(({ result }) => result === 'right');
 
-  const latest = lessons.at(-1);
-  if (!latest || !isRight(latest)) return false;
-  if (!latest.every(({ confidence }) => confidence >= SURE_PERCENT)) return false;
+  const progress: Progress = { rights: 0, opened: false };
+  let lastCounted: Date | undefined;
+  for (const entries of byLesson.values()) {
+    const [{ answeredUtc }] = entries;
+    const wrong = entries.filter(({ result }) => result === 'wrong');
 
-  const isWrong = (entries: Evidence[]) => entries.some(({ result }) => result === 'wrong');
-  const lastWrong = lessons.map(isWrong).lastIndexOf(true);
-  return lessons.slice(lastWrong + 1).filter(isRight).length >= LESSONS_TO_BE_SOLID;
+    if (wrong.length) {
+      const wasSure = wrong.some(({ confidence }) => confidence >= SURE_PERCENT);
+      progress.rights = 0;
+      lastCounted = undefined;
+      progress.reviewDue = addDays(
+        answeredUtc,
+        wasSure ? RECHECK_CONFIDENT_MISTAKE_DAYS : RECHECK_DAYS
+      );
+    } else if (
+      entries.every(({ result, confidence }) => result === 'right' && confidence >= SURE_PERCENT)
+    ) {
+      progress.opened = true;
+      if (lastCounted && daysBetween(lastCounted, answeredUtc) < SOLID_AFTER_DAYS) continue;
+      lastCounted = answeredUtc;
+      progress.rights += 1;
+      const gap = REVIEW_GAPS_DAYS[Math.min(progress.rights, REVIEW_GAPS_DAYS.length) - 1];
+      progress.reviewDue = addDays(answeredUtc, gap);
+    } else {
+      progress.reviewDue = addDays(answeredUtc, RECHECK_DAYS);
+    }
+  }
+  return progress;
 }
 
-export function toTopicMap({ topics, links, evidence, written }: StoredMap): TopicMap {
+export function toTopicMap({ topics, links, evidence, written, unit }: StoredMap): TopicMap {
   const evidenceOn = (topicId: string) => evidence.filter((entry) => entry.topicId === topicId);
-  const solid = new Set(topics.map(({ id }) => id).filter((id) => isSolid(evidenceOn(id))));
+  const progress = new Map(topics.map(({ id }) => [id, progressOf(evidenceOn(id))]));
+
+  const statusOf = (topicId: string): Topic['status'] => {
+    const rights = progress.get(topicId)?.rights ?? 0;
+    if (rights) return rights > 1 ? 'solid' : 'ready';
+    const taught = written.some((lesson) => lesson.topicId === topicId && lesson.kind === 'lesson');
+    return taught || evidenceOn(topicId).length ? 'learning' : 'new';
+  };
 
   return {
     links,
-    topics: topics.map(({ id, name, summary, area, lessonRequested, quizRequested }): Topic => {
-      const shown = evidenceOn(id);
-      const taught = written.some(({ topicId, kind }) => topicId === id && kind === 'lesson');
-      return {
+    unit: unit && {
+      name: unit.name,
+      outcome: unit.outcome,
+      task: unit.task,
+      topicIds: topics.filter(({ unitId }) => unitId === unit.id).map(({ id }) => id),
+    },
+    topics: topics.map(
+      ({ id, name, summary, area, lessonRequested, quizRequested }): Topic => ({
         id,
         name,
         summary,
         area,
-        status: solid.has(id) ? 'solid' : shown.length || taught ? 'learning' : 'new',
-        ready: !solid.has(id) && links.every(({ from, to }) => to !== id || solid.has(from)),
+        status: statusOf(id),
+        open: links.every(({ from, to }) => to !== id || progress.get(from)?.opened),
+        reviewDueUtc: progress.get(id)?.reviewDue?.toISOString(),
         lessonRequested,
         quizRequested,
         openQuizId: written.find(
           ({ topicId, kind, answered }) => topicId === id && kind === 'quiz' && !answered
         )?.id,
-        evidence: shown.map(({ lessonId, result, confidence, note, answeredUtc }) => ({
+        evidence: evidenceOn(id).map(({ lessonId, result, confidence, note, answeredUtc }) => ({
           lessonId,
           result,
           confidence,
           note,
           answeredUtc: answeredUtc.toISOString(),
         })),
-      };
-    }),
+      })
+    ),
   };
 }
 

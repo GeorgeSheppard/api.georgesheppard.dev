@@ -1,4 +1,4 @@
-import { and, asc, eq, isNotNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 import type { DatabaseClient } from '@core/database/client.js';
 import {
   lessonResponses,
@@ -6,12 +6,15 @@ import {
   topicEvidence,
   topicLinks,
   topics,
+  units,
 } from '@core/database/schema/index.js';
 import type { MapChange, TopicLink } from '@core/types/lesson.js';
 
 type Db = DatabaseClient['db'];
 
 export type TopicRow = typeof topics.$inferSelect;
+export type UnitRow = typeof units.$inferSelect;
+export type NewUnit = Pick<UnitRow, 'name' | 'outcome' | 'task'> & { topicIds: string[] };
 export type NewEvidence = typeof topicEvidence.$inferInsert;
 export type Evidence = typeof topicEvidence.$inferSelect & { answeredUtc: Date };
 
@@ -22,10 +25,12 @@ export interface StoredMap {
   evidence: Evidence[];
   /** Lessons and quizzes written about a topic */
   written: { id: string; kind: 'lesson' | 'quiz'; topicId: string | null; answered: boolean }[];
+  /** The unfinished one */
+  unit?: UnitRow;
 }
 
 export async function findStoredMap(db: Db, userId: string): Promise<StoredMap> {
-  const [topicRows, links, evidence, written] = await Promise.all([
+  const [topicRows, links, evidence, written, [unit]] = await Promise.all([
     db.select().from(topics).where(eq(topics.userId, userId)).orderBy(asc(topics.createdUtc)),
     db
       .select({ from: topicLinks.from, to: topicLinks.to })
@@ -47,10 +52,16 @@ export async function findStoredMap(db: Db, userId: string): Promise<StoredMap> 
       .from(lessons)
       .leftJoin(lessonResponses, eq(lessonResponses.lessonId, lessons.id))
       .where(and(eq(lessons.userId, userId), isNotNull(lessons.topicId))),
+    db
+      .select()
+      .from(units)
+      .where(and(eq(units.userId, userId), isNull(units.finishedUtc)))
+      .limit(1),
   ]);
   return {
     topics: topicRows,
     links,
+    unit,
     evidence: evidence.map((row) => ({ ...row.evidence, answeredUtc: row.answeredUtc })),
     written: written.map(({ answeredUtc, ...lesson }) => ({
       ...lesson,
@@ -81,6 +92,33 @@ export async function saveMapChange(
       .values(addLinks.map(({ from, to }) => ({ from, to, userId })))
       .onConflictDoNothing();
   }
+}
+
+export async function findFinishedUnits(db: Db, userId: string): Promise<UnitRow[]> {
+  return db
+    .select()
+    .from(units)
+    .where(and(eq(units.userId, userId), isNotNull(units.finishedUtc)))
+    .orderBy(asc(units.createdUtc));
+}
+
+export async function insertUnit(
+  db: Db,
+  userId: string,
+  { topicIds, ...unit }: NewUnit
+): Promise<void> {
+  const [{ id }] = await db
+    .insert(units)
+    .values({ ...unit, userId })
+    .returning();
+  await db
+    .update(topics)
+    .set({ unitId: id })
+    .where(and(eq(topics.userId, userId), inArray(topics.id, topicIds)));
+}
+
+export async function finishUnit(db: Db, unitId: string): Promise<void> {
+  await db.update(units).set({ finishedUtc: new Date() }).where(eq(units.id, unitId));
 }
 
 export async function insertEvidence(db: Db, evidence: NewEvidence[]): Promise<void> {

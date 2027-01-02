@@ -50,6 +50,13 @@
       "when": 1798889196067,
       "tag": "0006_add_topic_map",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798890238130,
+      "tag": "0007_add_teaching_plan",
+      "breakpoints": true
     }
   ]
 }
