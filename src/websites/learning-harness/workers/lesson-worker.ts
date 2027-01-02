@@ -1,6 +1,5 @@
 import { config } from '@config/index.js';
 import type { DatabaseClient } from '@core/database/client.js';
-import type { LessonJob } from '@core/queue/client.js';
 import { logger } from '@core/telemetry/logger.js';
 import type { StructuredGenerator } from '@core/utils/claude-code-client.js';
 import type { EmailClient } from '@core/utils/mailgun.js';
@@ -12,30 +11,32 @@ import {
   TutorOutputSchema,
 } from '../agent/prompt.js';
 import { DEFAULT_PREFERENCES, PreferencesSchema } from '../endpoints/preferences/preferences.js';
+import { findDelivery } from '../queries/delivery.js';
 import { findLessonHistory, updateLessonFeedback } from '../queries/lessons.js';
 import { findPreferences } from '../queries/preferences.js';
 import { deliverLesson } from '../utils/deliver-lesson.js';
+import { latestLessonTime } from '../utils/schedule.js';
 import { toLesson } from '../utils/lesson.js';
 
 const HISTORY_LENGTH = 20;
 const MAX_UNANSWERED = 3;
-const MIN_HOURS_BETWEEN_LESSONS = 12;
 
-export type LessonJobOutcome = 'delivered' | 'already-sent' | 'waiting-for-answers';
+export type LessonJobOutcome = 'delivered' | 'turned-off' | 'already-sent' | 'waiting-for-answers';
 
 export async function processLessonJob(
-  { userId }: LessonJob,
   { db }: DatabaseClient,
   emailClient: EmailClient,
   generator: StructuredGenerator
 ): Promise<LessonJobOutcome> {
+  const delivery = await findDelivery(db);
+  if (!delivery?.sendTo) return finish('turned-off');
+  const { userId } = delivery;
+
   const history = await findLessonHistory(db, userId, HISTORY_LENGTH);
   const now = new Date();
-
-  const hoursSinceLast = history.length
-    ? (now.getTime() - history[0].lesson.createdUtc.getTime()) / 3_600_000
-    : Infinity;
-  if (hoursSinceLast < MIN_HOURS_BETWEEN_LESSONS) return finish('already-sent');
+  if (history.length && history[0].lesson.createdUtc >= latestLessonTime(now)) {
+    return finish('already-sent');
+  }
 
   const recent = history.slice(0, MAX_UNANSWERED);
   if (recent.length === MAX_UNANSWERED && recent.every(({ response }) => !response)) {

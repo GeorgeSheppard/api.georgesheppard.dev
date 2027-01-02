@@ -2,10 +2,11 @@ import { vi } from 'vitest';
 import { test, describe, expect } from '@test/fixtures.js';
 import { createTestApp } from '@test/utils/app.js';
 import { createMockEmailClient } from '@test/mocks/email.js';
-import { config } from '@config/index.js';
+import { signJwt } from '@core/utils/jwt.js';
 import type { DatabaseClient } from '@core/database/client.js';
-import { lessonResponses, lessons } from '@core/database/schema/index.js';
+import { lessonDelivery, lessonResponses, lessons } from '@core/database/schema/index.js';
 import type { TutorOutput } from '../agent/prompt.js';
+import { startDelivery, stopDelivery } from '../queries/delivery.js';
 import { findLessonHistory, insertLesson, insertLessonResponse } from '../queries/lessons.js';
 import { processLessonJob } from './lesson-worker.js';
 
@@ -36,8 +37,11 @@ async function storeLesson(
 }
 
 describe('processLessonJob', () => {
+  test.beforeEach(({ dbClient }) => startDelivery(dbClient.db, userId, 'reader@example.com'));
+
   test.afterEach(async ({ dbClient }) => {
     await dbClient.db.delete(lessons);
+    await dbClient.db.delete(lessonDelivery);
   });
 
   test('marks unmarked quizzes, then stores and emails the next lesson', async ({ dbClient }) => {
@@ -58,7 +62,7 @@ describe('processLessonJob', () => {
     });
     const emailClient = createMockEmailClient();
 
-    expect(await processLessonJob({ userId }, dbClient, emailClient, generator)).toBe('delivered');
+    expect(await processLessonJob(dbClient, emailClient, generator)).toBe('delivered');
     expect(emailClient.sendHtmlEmail).toHaveBeenCalledOnce();
 
     const [{ prompt }] = generator.generate.mock.calls[0];
@@ -79,7 +83,7 @@ describe('processLessonJob', () => {
 
   test('sends one lesson a day and waits after three unanswered', async ({ dbClient }) => {
     const generator = generatorReturning({ feedback: [], lesson });
-    const run = () => processLessonJob({ userId }, dbClient, createMockEmailClient(), generator);
+    const run = () => processLessonJob(dbClient, createMockEmailClient(), generator);
 
     await insertLesson(dbClient.db, { ...lesson, userId });
     expect(await run()).toBe('already-sent');
@@ -90,21 +94,31 @@ describe('processLessonJob', () => {
     expect(generator.generate).not.toHaveBeenCalled();
 
     await insertLessonResponse(dbClient.db, oldest, { answers });
+    await stopDelivery(dbClient.db, userId);
+    expect(await run()).toBe('turned-off');
+    await startDelivery(dbClient.db, userId, 'reader@example.com');
     expect(await run()).toBe('delivered');
   });
 
-  test('queues a job for the learner when the cron endpoint is called', async ({ queueClient }) => {
-    const app = await createTestApp({ queueClient });
-    const call = (key: string) =>
-      app.request('/learning-harness/queue-lesson', { headers: { 'x-api-key': key } });
-
-    expect((await call('wrong')).status).toBe(401);
-    expect((await call(config.API_KEY)).status).toBe(204);
-
+  test('queues a lesson when daily lessons are turned on', async ({ dbClient, queueClient }) => {
+    const app = await createTestApp({ databaseClient: dbClient, queueClient });
+    const turnOn = async (user: string) =>
+      app.request('/learning-harness/delivery', {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${await signJwt(user)}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ sendTo: 'reader@example.com' }),
+      });
     const { channel, lessonQueue } = queueClient;
-    await vi.waitFor(async () => {
-      const message = await channel.get(lessonQueue, { noAck: true });
-      expect(message && JSON.parse(message.content.toString())).toEqual({ userId });
-    });
+
+    expect((await turnOn('someone-else')).status).toBe(409);
+    expect(await channel.get(lessonQueue, { noAck: true })).toBe(false);
+
+    expect((await turnOn(userId)).status).toBe(200);
+    await vi.waitFor(async () =>
+      expect(await channel.get(lessonQueue, { noAck: true })).toBeTruthy()
+    );
   });
 });

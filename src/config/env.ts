@@ -71,13 +71,14 @@ const envSchema = z.object({
   S3_SECRET_ACCESS_KEY: z.string(),
   S3_ENDPOINT: z.string().url().optional(),
 
-  // LearningHarness (optional — lessons are stored but not emailed while unset)
-  LEARNING_HARNESS_USER_ID: z.string().optional(),
-  LEARNING_HARNESS_EMAIL: z.string().email().optional(),
-  // Where quiz links point; the built-in quiz page is used while unset
-  LEARNING_HARNESS_WEBSITE_URL: z.string().url().optional(),
+  // LearningHarness
   // From `claude setup-token`; lessons are not generated while unset
   CLAUDE_CODE_OAUTH_TOKEN: z.string().optional(),
+  // Where quiz links point
+  LEARNING_HARNESS_WEBSITE_URL: z
+    .string()
+    .url()
+    .default('https://learning-harness.georgesheppard.dev'),
   // Pinged after each successful run, so an expired token raises an alert
   LEARNING_HARNESS_HEALTHCHECK_URL: z.string().url().optional(),
 

@@ -1,4 +1,15 @@
-import { index, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+} from 'drizzle-orm/pg-core';
 import type {
   LessonAnswer,
   LessonBlock,
@@ -48,3 +59,15 @@ export const learnerPreferences = pgTable('learner_preferences', {
   minutesPerLesson: integer('minutes_per_lesson').notNull(),
   updatedUtc: timestamp('updated_utc', { mode: 'date', withTimezone: true }).notNull().defaultNow(),
 });
+
+// At most one row: lessons run on the server's own Claude plan, so they have a single learner
+export const lessonDelivery = pgTable(
+  'lesson_delivery',
+  {
+    singleton: boolean('singleton').primaryKey().default(true),
+    userId: text('user_id').notNull(),
+    // Unset while daily lessons are stopped
+    encryptedSendTo: text('encrypted_send_to'),
+  },
+  (table) => ({ onlyOneRow: check('lesson_delivery_only_one_row', sql`${table.singleton}`) })
+);

@@ -8,6 +8,9 @@ import { createLesson, CreateLessonRequest, CreateLessonRequestSchema } from './
 vi.mock('../../queries/lessons.js');
 import { insertLesson, markLessonEmailed } from '../../queries/lessons.js';
 
+vi.mock('../../queries/delivery.js');
+import { findDelivery } from '../../queries/delivery.js';
+
 const request: CreateLessonRequest = {
   title: 'Feedback & delay',
   body: [
@@ -19,7 +22,7 @@ const request: CreateLessonRequest = {
   decision: 'First lesson',
 };
 const lessonId = '550e8400-e29b-41d4-a716-446655440000';
-const quizUrl = `http://localhost:3001/learning-harness/quiz/${lessonId}`;
+const quizUrl = `https://learning-harness.georgesheppard.dev/lessons/${lessonId}`;
 
 describe('createLesson', () => {
   const emailClient = createMockEmailClient();
@@ -28,10 +31,14 @@ describe('createLesson', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(findDelivery).mockResolvedValue({
+      userId: 'test-learner',
+      sendTo: 'learner@example.com',
+    });
     vi.mocked(insertLesson).mockResolvedValue({ id: lessonId, ...request } as LessonRow);
   });
 
-  it('emails the configured learner with escaped content and the quiz link', async () => {
+  it('emails the learner with escaped content and the quiz link', async () => {
     expect(await createLesson(context('test-learner'), request)).toEqual({
       lessonId,
       quizUrl,
@@ -50,6 +57,12 @@ describe('createLesson', () => {
     const result = await createLesson(context('someone-else'), request);
     expect(result.emailed).toBe(false);
     expect(insertLesson).toHaveBeenCalled();
+    expect(emailClient.sendHtmlEmail).not.toHaveBeenCalled();
+  });
+
+  it('stores without emailing while delivery is stopped', async () => {
+    vi.mocked(findDelivery).mockResolvedValue({ userId: 'test-learner', sendTo: null });
+    expect((await createLesson(context('test-learner'), request)).emailed).toBe(false);
     expect(emailClient.sendHtmlEmail).not.toHaveBeenCalled();
   });
 

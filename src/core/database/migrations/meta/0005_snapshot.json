@@ -1,6 +1,6 @@
 {
-  "id": "ba307b2e-dcd7-4389-8439-da29a8c98996",
-  "prevId": "f7c46711-c7ce-462f-9316-6092b5c0f876",
+  "id": "0051b85f-bd7c-4ecb-9064-38fa3b43e0a7",
+  "prevId": "490b491b-9491-4cbc-8d71-9bf27bd339c7",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -38,6 +38,35 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {}
+    },
+    "public.lesson_delivery": {
+      "name": "lesson_delivery",
+      "schema": "",
+      "columns": {
+        "singleton": {
+          "name": "singleton",
+          "type": "boolean",
+          "primaryKey": true,
+          "notNull": true,
+          "default": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "encrypted_send_to": {
+          "name": "encrypted_send_to",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},

@@ -2,6 +2,7 @@ import { config } from '@config/index.js';
 import { logger } from '@core/telemetry/logger.js';
 import type { DatabaseClient } from '@core/database/client.js';
 import type { EmailClient } from '@core/utils/mailgun.js';
+import { findDelivery } from '../queries/delivery.js';
 import { insertLesson, markLessonEmailed, NewLesson } from '../queries/lessons.js';
 import { renderLessonEmail } from '../views/lesson-email.js';
 
@@ -11,31 +12,26 @@ export interface DeliveredLesson {
   emailed: boolean;
 }
 
-export function buildQuizUrl(lessonId: string, websiteUrl = config.LEARNING_HARNESS_WEBSITE_URL) {
-  return websiteUrl
-    ? new URL(`/lessons/${lessonId}`, websiteUrl).href
-    : new URL(`/learning-harness/quiz/${lessonId}`, config.BACKEND_URL).href;
-}
-
 export async function deliverLesson(
   db: DatabaseClient['db'],
   emailClient: EmailClient,
   newLesson: NewLesson
 ): Promise<DeliveredLesson> {
   const lesson = await insertLesson(db, newLesson);
-  const quizUrl = buildQuizUrl(lesson.id);
+  const quizUrl = new URL(`/lessons/${lesson.id}`, config.LEARNING_HARNESS_WEBSITE_URL).href;
   const stored = { lessonId: lesson.id, quizUrl, emailed: false };
 
-  // Anyone with an account can store a lesson, so only the configured learner triggers email
-  if (!config.LEARNING_HARNESS_EMAIL || newLesson.userId !== config.LEARNING_HARNESS_USER_ID) {
-    logger.info(`Lesson ${lesson.id} stored without email: ${newLesson.userId} is not the learner`);
+  // Anyone with an account can store a lesson, so only the learner triggers email
+  const delivery = await findDelivery(db);
+  if (!delivery?.sendTo || delivery.userId !== newLesson.userId) {
+    logger.info(`Lesson ${lesson.id} stored without email: delivery is off for ${lesson.userId}`);
     return stored;
   }
 
   try {
     await emailClient.sendHtmlEmail({
       from: 'LearningHarness <lessons@mail.georgesheppard.dev>',
-      to: [config.LEARNING_HARNESS_EMAIL],
+      to: [delivery.sendTo],
       subject: lesson.title,
       html: await renderLessonEmail(lesson, quizUrl),
     });

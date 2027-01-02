@@ -12,10 +12,6 @@ export interface RecommendationJob {
   recommendationId: string;
 }
 
-export interface LessonJob {
-  userId: string;
-}
-
 export interface QueueClient {
   channel: amqp.Channel;
   connection: amqp.ChannelModel;
@@ -36,6 +32,10 @@ export function enqueueRecommendationJob(queueClient: QueueClient, job: Recommen
       persistent: true,
     }
   );
+}
+
+export function enqueueLessonJob({ channel, lessonQueue }: QueueClient): void {
+  channel.sendToQueue(lessonQueue, Buffer.from('{}'), { persistent: true });
 }
 
 export async function createQueueClient(url: string): Promise<QueueClient> {

@@ -1,9 +1,10 @@
 import '@core/telemetry/init.js';
 import amqp from 'amqplib';
-import { createQueueClient } from './client.js';
+import { createQueueClient, enqueueLessonJob } from './client.js';
 import { createDatabaseClient } from '@core/database/client.js';
 import { processRecommendationJob } from '@websites/shelfie/workers/recommendation-worker.js';
 import { processLessonJob } from '@websites/learning-harness/workers/lesson-worker.js';
+import { scheduleLessons } from '@websites/learning-harness/utils/schedule.js';
 import { ClaudeCodeClient } from '@core/utils/claude-code-client.js';
 import { config } from '@config/index.js';
 import { MailgunClient } from '@core/utils/mailgun.js';
@@ -64,12 +65,7 @@ async function main() {
     if (!msg) return;
 
     try {
-      const outcome = await processLessonJob(
-        JSON.parse(msg.content.toString()),
-        databaseClient,
-        emailClient,
-        claudeCode
-      );
+      const outcome = await processLessonJob(databaseClient, emailClient, claudeCode);
       logger.info(`Lesson job finished: ${outcome}`);
     } catch (err) {
       logger.error(`Lesson job failed:`, err);
@@ -80,11 +76,15 @@ async function main() {
     }
   });
 
+  const stopSchedulingLessons = scheduleLessons(() => enqueueLessonJob(queueClient));
+
   logger.info('Lesson worker started');
 
   // Graceful shutdown
   const shutdown = async (signal: string) => {
     logger.info(`${signal} received. Shutting down workers...`);
+
+    stopSchedulingLessons();
 
     try {
       await Promise.all([queueClient.close(), databaseClient.close()]);
