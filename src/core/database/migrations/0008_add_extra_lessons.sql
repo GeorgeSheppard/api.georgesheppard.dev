@@ -1,0 +1,1 @@
+ALTER TABLE "lesson_delivery" ADD COLUMN "lesson_requested" boolean DEFAULT false NOT NULL;

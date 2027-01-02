@@ -57,6 +57,13 @@
       "when": 1798890238130,
       "tag": "0007_add_teaching_plan",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798890419076,
+      "tag": "0008_add_extra_lessons",
+      "breakpoints": true
     }
   ]
 }

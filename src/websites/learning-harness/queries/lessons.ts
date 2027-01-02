@@ -51,6 +51,17 @@ export async function findLessonHistory(
     .limit(limit);
 }
 
+export async function isLatestLessonAnswered(db: Db, userId: string): Promise<boolean> {
+  const [latest] = await db
+    .select({ submittedUtc: lessonResponses.submittedUtc })
+    .from(lessons)
+    .leftJoin(lessonResponses, eq(lessonResponses.lessonId, lessons.id))
+    .where(and(eq(lessons.userId, userId), eq(lessons.kind, 'lesson')))
+    .orderBy(desc(lessons.createdUtc))
+    .limit(1);
+  return !latest || latest.submittedUtc !== null;
+}
+
 export async function insertLessonResponse(
   db: Db,
   lessonId: string,

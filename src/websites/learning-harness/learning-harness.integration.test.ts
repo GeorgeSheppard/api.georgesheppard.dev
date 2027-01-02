@@ -7,6 +7,7 @@ import { lessonDelivery, lessons, topics } from '@core/database/schema/index.js'
 import type { ContextWithUserId } from '@core/types/context.js';
 import { saveMapChange } from './queries/topics.js';
 import { findDelivery, startDelivery } from './queries/delivery.js';
+import { insertLesson, insertLessonResponse } from './queries/lessons.js';
 import { createLesson } from './endpoints/create-lesson/create-lesson.js';
 import { getLessonHistory } from './endpoints/get-lesson-history/get-lesson-history.js';
 import { submitResponse } from './endpoints/submit-response/submit-response.js';
@@ -203,21 +204,69 @@ describe('LearningHarness', () => {
     expect(await findDelivery(db)).toBeNull();
 
     expect((await call('learner', 'PUT', 'reader@example.com')).status).toBe(200);
-    expect(await status('learner')).toEqual({ status: 'on', sendTo: 'reader@example.com' });
+    expect(await status('learner')).toEqual({
+      status: 'on',
+      sendTo: 'reader@example.com',
+      lessonRequested: false,
+    });
     const [stored] = await db.select().from(lessonDelivery);
     expect(stored.encryptedSendTo).not.toContain('reader');
 
     expect(await status('someone-else')).toEqual({ status: 'taken' });
     expect((await call('someone-else', 'PUT', 'theirs@example.com')).status).toBe(409);
     expect((await call('someone-else', 'DELETE')).status).toBe(204);
-    expect(await findDelivery(db)).toEqual({ userId: 'learner', sendTo: 'reader@example.com' });
+    expect(await findDelivery(db)).toMatchObject({
+      userId: 'learner',
+      sendTo: 'reader@example.com',
+    });
 
     expect((await call('learner', 'PUT', 'new@example.com')).status).toBe(200);
-    expect(await status('learner')).toEqual({ status: 'on', sendTo: 'new@example.com' });
+    expect(await status('learner')).toEqual({
+      status: 'on',
+      sendTo: 'new@example.com',
+      lessonRequested: false,
+    });
 
     // Stopping keeps the place, so nobody else can take it
     await call('learner', 'DELETE');
     expect(await status('learner')).toEqual({ status: 'off' });
     expect((await call('someone-else', 'PUT', 'theirs@example.com')).status).toBe(409);
+  });
+
+  test('asks for an extra lesson once the latest quiz is answered', async ({
+    dbClient,
+    queueClient,
+  }) => {
+    const { db } = dbClient;
+    const app = await createTestApp({ databaseClient: dbClient, queueClient });
+    const ask = async (userId = 'learner') =>
+      app.request('/learning-harness/lessons', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${await signJwt(userId)}` },
+      });
+    await db.delete(lessonDelivery);
+    expect((await ask()).status).toBe(409);
+
+    await startDelivery(db, 'learner', 'reader@example.com');
+    const { id } = await insertLesson(db, {
+      userId: 'learner',
+      title: 'Loops',
+      body: [],
+      questions: [{ id: 'q1', prompt: 'Why?' }],
+      decision: 'First',
+    });
+    expect((await ask('someone-else')).status).toBe(409);
+    expect(await (await ask()).json()).toEqual({ error: 'Answer the latest quiz first' });
+    expect((await findDelivery(db))?.lessonRequested).toBe(false);
+
+    await insertLessonResponse(db, id, {
+      answers: [{ questionId: 'q1', text: 'Delay', confidence: 80 }],
+    });
+    const { channel, lessonQueue } = queueClient;
+    await channel.purgeQueue(lessonQueue);
+    expect((await ask()).status).toBe(202);
+    expect((await ask()).status).toBe(202);
+    expect((await findDelivery(db))?.lessonRequested).toBe(true);
+    expect((await channel.checkQueue(lessonQueue)).messageCount).toBe(1);
   });
 });

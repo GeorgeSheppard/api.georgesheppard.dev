@@ -4237,6 +4237,57 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "learning-harness"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "An extra lesson is being written"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Daily lessons are off, or the latest quiz is not answered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/learning-harness/lessons/{id}": {
@@ -5293,6 +5344,10 @@
                     },
                     "sendTo": {
                       "type": "string"
+                    },
+                    "lessonRequested": {
+                      "type": "boolean",
+                      "description": "An extra lesson is being written"
                     }
                   },
                   "required": [
@@ -5371,6 +5426,10 @@
                     },
                     "sendTo": {
                       "type": "string"
+                    },
+                    "lessonRequested": {
+                      "type": "boolean",
+                      "description": "An extra lesson is being written"
                     }
                   },
                   "required": [

@@ -34,6 +34,17 @@ export const listLessonsRoute = createRoute({
   },
 });
 
+export const requestLessonRoute = createRoute({
+  ...shared,
+  method: 'post',
+  path: '/learning-harness/lessons',
+  responses: {
+    202: { description: 'An extra lesson is being written' },
+    409: json(ErrorSchema, 'Daily lessons are off, or the latest quiz is not answered'),
+    ...unauthorized,
+  },
+});
+
 export const getLessonRoute = createRoute({
   ...shared,
   method: 'get',

@@ -164,6 +164,8 @@ export const lessonDelivery = pgTable(
     userId: text('user_id').notNull(),
     // Unset while daily lessons are stopped
     encryptedSendTo: text('encrypted_send_to'),
+    // Set when the learner asks for an extra lesson, until one is written
+    lessonRequested: boolean('lesson_requested').notNull().default(false),
   },
   (table) => ({ onlyOneRow: check('lesson_delivery_only_one_row', sql`${table.singleton}`) })
 );

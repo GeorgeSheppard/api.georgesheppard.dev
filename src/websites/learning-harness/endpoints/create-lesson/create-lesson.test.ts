@@ -35,6 +35,7 @@ describe('createLesson', () => {
     vi.mocked(findDelivery).mockResolvedValue({
       userId: 'test-learner',
       sendTo: 'learner@example.com',
+      lessonRequested: false,
     });
     vi.mocked(insertLesson).mockResolvedValue({ id: lessonId, ...request } as LessonRow);
   });
@@ -65,7 +66,11 @@ describe('createLesson', () => {
   });
 
   it('stores without emailing while delivery is stopped', async () => {
-    vi.mocked(findDelivery).mockResolvedValue({ userId: 'test-learner', sendTo: null });
+    vi.mocked(findDelivery).mockResolvedValue({
+      userId: 'test-learner',
+      sendTo: null,
+      lessonRequested: false,
+    });
     expect((await createLesson(context('test-learner'), request)).emailed).toBe(false);
     expect(emailClient.sendHtmlEmail).not.toHaveBeenCalled();
   });

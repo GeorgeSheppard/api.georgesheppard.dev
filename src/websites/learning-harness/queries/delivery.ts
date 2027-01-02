@@ -8,13 +8,18 @@ type Db = DatabaseClient['db'];
 export interface Delivery {
   userId: string;
   sendTo: string | null;
+  lessonRequested: boolean;
 }
 
 export async function findDelivery(db: Db): Promise<Delivery | null> {
   const [row] = await db.select().from(lessonDelivery);
   if (!row) return null;
-  const { userId, encryptedSendTo } = row;
-  return { userId, sendTo: encryptedSendTo && encryption.decrypt(encryptedSendTo) };
+  const { encryptedSendTo, userId, lessonRequested } = row;
+  return {
+    userId,
+    lessonRequested,
+    sendTo: encryptedSendTo && encryption.decrypt(encryptedSendTo),
+  };
 }
 
 /** The first user to start delivery keeps it. Returns false for anyone else. */
@@ -35,6 +40,14 @@ export async function startDelivery(db: Db, userId: string, sendTo: string): Pro
 export async function stopDelivery(db: Db, userId: string): Promise<void> {
   await db
     .update(lessonDelivery)
-    .set({ encryptedSendTo: null })
+    .set({ encryptedSendTo: null, lessonRequested: false })
     .where(eq(lessonDelivery.userId, userId));
+}
+
+export async function setExtraLessonRequested(
+  db: Db,
+  userId: string,
+  lessonRequested: boolean
+): Promise<void> {
+  await db.update(lessonDelivery).set({ lessonRequested }).where(eq(lessonDelivery.userId, userId));
 }

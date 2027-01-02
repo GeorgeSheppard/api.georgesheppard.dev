@@ -21,6 +21,7 @@ import { getTopicMap } from './endpoints/get-topic-map/get-topic-map.js';
 import { updateTopic } from './endpoints/update-topic/update-topic.js';
 import { TopicMapSchema } from './schemas.js';
 import { getLesson } from './endpoints/get-lesson/get-lesson.js';
+import { requestLesson } from './endpoints/request-lesson/request-lesson.js';
 import { submitResponse } from './endpoints/submit-response/submit-response.js';
 import {
   getPreferences,
@@ -34,6 +35,7 @@ import {
   getPreferencesRoute,
   getTopicMapRoute,
   listLessonsRoute,
+  requestLessonRoute,
   submitResponseRoute,
   turnOffDeliveryRoute,
   turnOnDeliveryRoute,
@@ -83,6 +85,11 @@ export function registerRoutes(app: OpenAPIHono) {
   app.openapi(listLessonsRoute, async (c) =>
     c.json(await getLessonHistory(c as ContextWithUserId, c.req.valid('query')), 200)
   );
+
+  app.openapi(requestLessonRoute, async (c) => {
+    const error = await requestLesson(c as ContextWithUserId);
+    return error ? c.json({ error }, 409) : c.body(null, 202);
+  });
 
   app.openapi(getLessonRoute, async (c) => {
     const lesson = await getLesson(c as ContextWithUserId, c.req.valid('param').id);
