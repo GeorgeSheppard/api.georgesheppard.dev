@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { test, describe, expect } from '@test/fixtures.js';
 import { createTestApp } from '@test/utils/app.js';
 import { createMockEmailClient } from '@test/mocks/email.js';
@@ -325,7 +325,8 @@ describe('processLessonJob', () => {
   test('ends a unit with its task, then plans the next', async ({ dbClient }) => {
     const { db } = dbClient;
     const run = async (tutoring: ReturnType<typeof tutor>) => {
-      await db.update(lessons).set({ createdUtc: daysAgo(2) });
+      // Moves each back a day, so they keep their order
+      await db.update(lessons).set({ createdUtc: sql`${lessons.createdUtc} - interval '1 day'` });
       return processLessonJob(dbClient, createMockEmailClient(), tutoring.generator);
     };
     const unit = { ...unitPlan.unit, topicIds: ['base-rates'] };
