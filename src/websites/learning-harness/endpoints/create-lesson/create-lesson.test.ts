@@ -8,8 +8,8 @@ import { createLesson, CreateLessonRequest, CreateLessonRequestSchema } from './
 vi.mock('../../queries/lessons.js');
 import { insertLesson, markLessonEmailed } from '../../queries/lessons.js';
 
-vi.mock('../../utils/owner.js');
-import { findOwnerId } from '../../utils/owner.js';
+vi.mock('../../queries/delivery.js');
+import { findDelivery } from '../../queries/delivery.js';
 
 const request: CreateLessonRequest = {
   title: 'Feedback & delay',
@@ -31,11 +31,14 @@ describe('createLesson', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(findOwnerId).mockResolvedValue('test-learner');
+    vi.mocked(findDelivery).mockResolvedValue({
+      userId: 'test-learner',
+      sendTo: 'learner@example.com',
+    });
     vi.mocked(insertLesson).mockResolvedValue({ id: lessonId, ...request } as LessonRow);
   });
 
-  it('emails the configured learner with escaped content and the quiz link', async () => {
+  it('emails the learner with escaped content and the quiz link', async () => {
     expect(await createLesson(context('test-learner'), request)).toEqual({
       lessonId,
       quizUrl,
@@ -54,6 +57,12 @@ describe('createLesson', () => {
     const result = await createLesson(context('someone-else'), request);
     expect(result.emailed).toBe(false);
     expect(insertLesson).toHaveBeenCalled();
+    expect(emailClient.sendHtmlEmail).not.toHaveBeenCalled();
+  });
+
+  it('stores without emailing while delivery is stopped', async () => {
+    vi.mocked(findDelivery).mockResolvedValue({ userId: 'test-learner', sendTo: null });
+    expect((await createLesson(context('test-learner'), request)).emailed).toBe(false);
     expect(emailClient.sendHtmlEmail).not.toHaveBeenCalled();
   });
 

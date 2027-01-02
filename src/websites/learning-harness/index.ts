@@ -25,11 +25,15 @@ import {
   PreferencesSchema,
   updatePreferences,
 } from './endpoints/preferences/preferences.js';
+import { getDelivery, turnOffDelivery, turnOnDelivery } from './endpoints/delivery/delivery.js';
 import {
+  getDeliveryRoute,
   getLessonRoute,
   getPreferencesRoute,
   listLessonsRoute,
   submitResponseRoute,
+  turnOffDeliveryRoute,
+  turnOnDeliveryRoute,
   updatePreferencesRoute,
 } from './definitions.js';
 
@@ -98,4 +102,20 @@ export function registerRoutes(app: OpenAPIHono) {
   app.openapi(updatePreferencesRoute, async (c) =>
     c.json(await updatePreferences(c as ContextWithUserId, c.req.valid('json')), 200)
   );
+
+  app.openapi(getDeliveryRoute, async (c) =>
+    c.json(await getDelivery(c as ContextWithUserId), 200)
+  );
+
+  app.openapi(turnOnDeliveryRoute, async (c) => {
+    const delivery = await turnOnDelivery(c as ContextWithUserId, c.req.valid('json'));
+    return delivery.status === 'on'
+      ? c.json(delivery, 200)
+      : c.json({ error: 'Another account already receives the lessons from this server' }, 409);
+  });
+
+  app.openapi(turnOffDeliveryRoute, async (c) => {
+    await turnOffDelivery(c as ContextWithUserId);
+    return c.body(null, 204);
+  });
 }

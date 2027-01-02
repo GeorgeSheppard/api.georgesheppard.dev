@@ -1,5 +1,5 @@
 {
-  "id": "e1bceccd-bdbb-428c-9fb9-ea019ba80718",
+  "id": "490b491b-9491-4cbc-8d71-9bf27bd339c7",
   "prevId": "e981d9e7-5626-4bf6-a463-8049b4982593",
   "version": "7",
   "dialect": "postgresql",
@@ -45,21 +45,28 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {}
     },
-    "public.lesson_owners": {
-      "name": "lesson_owners",
+    "public.lesson_delivery": {
+      "name": "lesson_delivery",
       "schema": "",
       "columns": {
-        "encrypted_email": {
-          "name": "encrypted_email",
-          "type": "text",
+        "singleton": {
+          "name": "singleton",
+          "type": "boolean",
           "primaryKey": true,
-          "notNull": true
+          "notNull": true,
+          "default": true
         },
         "user_id": {
           "name": "user_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "encrypted_send_to": {
+          "name": "encrypted_send_to",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},

@@ -6,9 +6,10 @@ CREATE TABLE IF NOT EXISTS "learner_preferences" (
 	"updated_utc" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE IF NOT EXISTS "lesson_owners" (
-	"encrypted_email" text PRIMARY KEY NOT NULL,
-	"user_id" text NOT NULL
+CREATE TABLE IF NOT EXISTS "lesson_delivery" (
+	"singleton" boolean PRIMARY KEY DEFAULT true NOT NULL,
+	"user_id" text NOT NULL,
+	"encrypted_send_to" text
 );
 --> statement-breakpoint
 CREATE TABLE IF NOT EXISTS "lesson_responses" (

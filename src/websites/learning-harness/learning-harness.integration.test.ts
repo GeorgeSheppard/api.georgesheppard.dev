@@ -3,10 +3,10 @@ import { createTestApp } from '@test/utils/app.js';
 import { createMockEmailClient } from '@test/mocks/email.js';
 import { createMockContext } from '@test/utils/mock-context.js';
 import { signJwt } from '@core/utils/jwt.js';
-import { lessonOwners, lessons } from '@core/database/schema/index.js';
+import { lessonDelivery, lessons } from '@core/database/schema/index.js';
 import type { ContextWithUserId } from '@core/types/context.js';
 import type { App } from '../../server.js';
-import { findOwnerId, recordLessonOwner } from './utils/owner.js';
+import { findDelivery, startDelivery } from './queries/delivery.js';
 import { createLesson } from './endpoints/create-lesson/create-lesson.js';
 import { getLessonHistory } from './endpoints/get-lesson-history/get-lesson-history.js';
 import { saveLessonFeedback } from './endpoints/save-lesson-feedback/save-lesson-feedback.js';
@@ -34,17 +34,9 @@ const post = (app: App, path: string, form: Record<string, string>) =>
   app.request(path, { method: 'POST', body: new URLSearchParams(form) });
 
 describe('LearningHarness', () => {
-  test.beforeEach(async ({ dbClient }) => {
-    await recordLessonOwner(createMockContext({ databaseClient: dbClient }), {
-      sub: 'test-learner',
-      email: 'Owner@example.com',
-      email_verified: true,
-    });
-  });
-
   test.afterEach(async ({ dbClient }) => {
     await dbClient.db.delete(lessons);
-    await dbClient.db.delete(lessonOwners);
+    await dbClient.db.delete(lessonDelivery);
   });
 
   test('takes a lesson from creation to quiz to feedback', async ({ dbClient }) => {
@@ -56,6 +48,7 @@ describe('LearningHarness', () => {
         emailClient: createMockEmailClient(),
       });
 
+    await startDelivery(dbClient.db, 'test-learner', 'learner@example.com');
     const { lessonId, quizUrl, emailed } = await createLesson(c(), request);
     expect(emailed).toBe(true);
     const { pathname } = new URL(quizUrl);
@@ -178,22 +171,42 @@ describe('LearningHarness', () => {
     expect(await response.text()).toContain('"structuredContent":{"lessons":[]}');
   });
 
-  test('only the first verified sign-in with the owner email becomes the owner', async ({
-    dbClient,
-  }) => {
+  test('gives the lessons to the first account that turns them on', async ({ dbClient }) => {
     const { db } = dbClient;
-    const c = createMockContext({ databaseClient: dbClient });
-    const email = 'owner@example.com';
-    await db.delete(lessonOwners);
+    const app = await createTestApp({ databaseClient: dbClient });
+    const call = async (userId: string, method: string, sendTo?: string) =>
+      app.request('/learning-harness/delivery', {
+        method,
+        headers: {
+          Authorization: `Bearer ${await signJwt(userId)}`,
+          'Content-Type': 'application/json',
+        },
+        body: sendTo ? JSON.stringify({ sendTo }) : undefined,
+      });
+    const status = async (userId: string) => (await call(userId, 'GET')).json();
 
-    await recordLessonOwner(c, { sub: 'unverified', email });
-    await recordLessonOwner(c, { sub: 'unverified', email, email_verified: false });
-    await recordLessonOwner(c, { sub: 'unverified', email, email_verified: 'false' });
-    await recordLessonOwner(c, { sub: 'x', email: 'else@example.com', email_verified: true });
-    expect(await findOwnerId(db)).toBeNull();
+    expect((await app.request('/learning-harness/delivery')).status).toBe(401);
+    expect(await status('learner')).toEqual({ status: 'off' });
+    expect((await call('learner', 'PUT', 'not an email')).status).toBe(400);
+    expect((await call('learner', 'DELETE')).status).toBe(204);
+    expect(await findDelivery(db)).toBeNull();
 
-    await recordLessonOwner(c, { sub: 'owner', email, email_verified: 'true' });
-    await recordLessonOwner(c, { sub: 'later-account', email, email_verified: true });
-    expect(await findOwnerId(db)).toBe('owner');
+    expect((await call('learner', 'PUT', 'reader@example.com')).status).toBe(200);
+    expect(await status('learner')).toEqual({ status: 'on', sendTo: 'reader@example.com' });
+    const [stored] = await db.select().from(lessonDelivery);
+    expect(stored.encryptedSendTo).not.toContain('reader');
+
+    expect(await status('someone-else')).toEqual({ status: 'taken' });
+    expect((await call('someone-else', 'PUT', 'theirs@example.com')).status).toBe(409);
+    expect((await call('someone-else', 'DELETE')).status).toBe(204);
+    expect(await findDelivery(db)).toEqual({ userId: 'learner', sendTo: 'reader@example.com' });
+
+    expect((await call('learner', 'PUT', 'new@example.com')).status).toBe(200);
+    expect(await status('learner')).toEqual({ status: 'on', sendTo: 'new@example.com' });
+
+    // Stopping keeps the place, so nobody else can take it
+    await call('learner', 'DELETE');
+    expect(await status('learner')).toEqual({ status: 'off' });
+    expect((await call('someone-else', 'PUT', 'theirs@example.com')).status).toBe(409);
   });
 });

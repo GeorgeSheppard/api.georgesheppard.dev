@@ -5,7 +5,6 @@ import { exchangeCodeForTokens } from '@core/utils/cognito-oauth.js';
 import { verifyCognitoIdToken } from '@core/utils/cognito-jwt.js';
 import { encryptSession } from '@core/utils/session-cookie.js';
 import { resolveRedirectUri } from '../redirect.js';
-import { recordLessonOwner } from '@websites/learning-harness/utils/owner.js';
 import { config } from '@config/index.js';
 import { logger } from '@core/telemetry/logger.js';
 
@@ -69,8 +68,6 @@ export async function callback(
       logger.warn('Cognito did not return a refresh token');
       return withAuthError(redirectTo);
     }
-
-    await recordLessonOwner(c, idTokenPayload);
 
     const session = await encryptSession({
       userId: idTokenPayload.sub,

@@ -2,9 +2,9 @@ import { z } from 'zod';
 import { config } from '@config/index.js';
 import { logger } from '@core/telemetry/logger.js';
 import type { ContextWithUserId } from '@core/types/context.js';
+import { findDelivery } from '../../queries/delivery.js';
 import { insertLesson, markLessonEmailed } from '../../queries/lessons.js';
 import { LessonBlockSchema, LessonQuestionSchema } from '../../schemas.js';
-import { findOwnerId } from '../../utils/owner.js';
 import { renderLessonEmail } from '../../views/lesson-email.js';
 
 export const CreateLessonRequestSchema = z.object({
@@ -42,17 +42,17 @@ export async function createLesson(
   const quizUrl = new URL(`/learning-harness/quiz/${lesson.id}`, config.BACKEND_URL).href;
   const stored = { lessonId: lesson.id, quizUrl, emailed: false };
 
-  // Anyone with an account can reach this tool, so only the owner triggers email
-  const sendTo = config.LEARNING_HARNESS_SEND_TO ?? config.LEARNING_HARNESS_OWNER_EMAIL;
-  if (!sendTo || userId !== (await findOwnerId(db))) {
-    logger.info(`Lesson ${lesson.id} stored without email: ${userId} is not the owner`);
+  // Anyone with an account can reach this tool, so only the learner triggers email
+  const delivery = await findDelivery(db);
+  if (!delivery?.sendTo || delivery.userId !== userId) {
+    logger.info(`Lesson ${lesson.id} stored without email: delivery is off for ${userId}`);
     return stored;
   }
 
   try {
     await c.get('emailClient').sendHtmlEmail({
       from: 'LearningHarness <lessons@mail.georgesheppard.dev>',
-      to: [sendTo],
+      to: [delivery.sendTo],
       subject: lesson.title,
       html: await renderLessonEmail(lesson, quizUrl),
     });

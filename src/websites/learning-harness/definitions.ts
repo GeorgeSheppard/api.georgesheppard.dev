@@ -2,6 +2,7 @@ import { createRoute } from '@hono/zod-openapi';
 import { z } from 'zod';
 import { jwtAuthMiddleware } from '@core/middleware/jwt-auth.js';
 import { GetLessonHistoryResponseSchema } from './endpoints/get-lesson-history/get-lesson-history.js';
+import { DeliverySchema, StartDeliverySchema } from './endpoints/delivery/delivery.js';
 import { PreferencesSchema } from './endpoints/preferences/preferences.js';
 import { ErrorSchema, LessonResponseSchema, LessonSchema } from './schemas.js';
 
@@ -76,4 +77,32 @@ export const updatePreferencesRoute = createRoute({
     body: { content: { 'application/json': { schema: PreferencesSchema } }, required: true },
   },
   responses: { 200: json(PreferencesSchema, 'Updated preferences'), ...unauthorized },
+});
+
+export const getDeliveryRoute = createRoute({
+  ...shared,
+  method: 'get',
+  path: '/learning-harness/delivery',
+  responses: { 200: json(DeliverySchema, 'Whether daily lessons are on'), ...unauthorized },
+});
+
+export const turnOnDeliveryRoute = createRoute({
+  ...shared,
+  method: 'put',
+  path: '/learning-harness/delivery',
+  request: {
+    body: { content: { 'application/json': { schema: StartDeliverySchema } }, required: true },
+  },
+  responses: {
+    200: json(DeliverySchema, 'Daily lessons are on'),
+    409: json(ErrorSchema, 'Another account already receives the lessons'),
+    ...unauthorized,
+  },
+});
+
+export const turnOffDeliveryRoute = createRoute({
+  ...shared,
+  method: 'delete',
+  path: '/learning-harness/delivery',
+  responses: { 204: { description: 'Daily lessons are off' }, ...unauthorized },
 });
