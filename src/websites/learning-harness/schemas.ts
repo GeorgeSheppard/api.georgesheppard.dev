@@ -52,8 +52,34 @@ export const LessonAnswerSchema = z.preprocess(
     choice: z.string().optional(),
     text: z.string().max(10_100).describe("The learner's thinking, or their whole answer"),
     confidence: z.number().int().min(0).max(100).describe('Percentage'),
+    notKnown: z
+      .boolean()
+      .optional()
+      .describe('Has not learned this yet, in place of an answer. Only in a placement quiz'),
   })
 );
+
+const QUIZ_COMMENTS = {
+  level: z.enum(LESSON_LEVELS).optional(),
+  nextRequest: z.string().max(5000).optional(),
+};
+
+export const QuizDraftSchema = z.object({
+  answers: z
+    .array(
+      z.object({
+        questionId: z.string().max(100),
+        choice: z.string().max(5000).optional(),
+        text: z.string().max(10_100).optional(),
+        confidence: z.number().int().min(0).max(100).optional(),
+        notKnown: z.boolean().optional(),
+      })
+    )
+    .max(100),
+  ...QUIZ_COMMENTS,
+});
+
+export type QuizDraft = z.infer<typeof QuizDraftSchema>;
 
 export const LessonFeedbackSchema = z.object({
   overall: z.string().min(1),
@@ -62,8 +88,7 @@ export const LessonFeedbackSchema = z.object({
 
 export const LessonResponseSchema = z.object({
   answers: z.array(LessonAnswerSchema),
-  level: z.enum(LESSON_LEVELS).optional(),
-  nextRequest: z.string().max(5000).optional(),
+  ...QUIZ_COMMENTS,
 });
 
 export type LessonResponse = z.infer<typeof LessonResponseSchema>;
@@ -72,6 +97,7 @@ export const LessonSchema = z.object({
   id: z.string().uuid(),
   kind: z.enum(['lesson', 'quiz']).describe('A quiz has no body'),
   topicId: z.string().optional(),
+  subject: z.string().optional().describe('Set on a placement quiz, which finds the level in it'),
   purpose: z.enum(LESSON_PURPOSES).optional(),
   title: z.string(),
   openingQuestions: z.array(z.string()).describe('To think about before reading'),
@@ -84,6 +110,7 @@ export const LessonSchema = z.object({
     submittedUtc: z.string(),
     feedback: LessonFeedbackSchema.optional(),
   }).optional(),
+  draft: QuizDraftSchema.optional().describe('Answers saved but not yet submitted'),
 });
 
 export type Lesson = z.infer<typeof LessonSchema>;

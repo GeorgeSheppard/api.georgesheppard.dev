@@ -5,7 +5,14 @@ import { GetLessonHistoryResponseSchema } from './endpoints/get-lesson-history/g
 import { DeliverySchema, StartDeliverySchema } from './endpoints/delivery/delivery.js';
 import { UpdateTopicSchema } from './endpoints/update-topic/update-topic.js';
 import { PreferencesSchema, UpdatePreferencesSchema } from './endpoints/preferences/preferences.js';
-import { ErrorSchema, LessonResponseSchema, LessonSchema, TopicMapSchema } from './schemas.js';
+import { RequestPlacementSchema } from './endpoints/request-placement/request-placement.js';
+import {
+  ErrorSchema,
+  LessonResponseSchema,
+  LessonSchema,
+  QuizDraftSchema,
+  TopicMapSchema,
+} from './schemas.js';
 
 const json = <T extends z.ZodType>(schema: T, description: string) => ({
   content: { 'application/json': { schema } },
@@ -70,6 +77,36 @@ export const submitResponseRoute = createRoute({
     400: json(ErrorSchema, 'Answers do not match the questions'),
     404: json(ErrorSchema, 'Lesson not found'),
     409: json(ErrorSchema, 'Quiz already submitted'),
+    ...unauthorized,
+  },
+});
+
+export const saveDraftRoute = createRoute({
+  ...shared,
+  method: 'put',
+  path: '/learning-harness/lessons/{id}/draft',
+  request: {
+    params: lessonParams,
+    body: { content: { 'application/json': { schema: QuizDraftSchema } }, required: true },
+  },
+  responses: {
+    204: { description: 'Answers saved, to finish later on any device' },
+    404: json(ErrorSchema, 'Lesson not found'),
+    409: json(ErrorSchema, 'Quiz already submitted'),
+    ...unauthorized,
+  },
+});
+
+export const requestPlacementRoute = createRoute({
+  ...shared,
+  method: 'post',
+  path: '/learning-harness/placement-quizzes',
+  request: {
+    body: { content: { 'application/json': { schema: RequestPlacementSchema } }, required: true },
+  },
+  responses: {
+    202: { description: 'A quiz that finds the level in the subject is being written' },
+    404: json(ErrorSchema, 'Subject not found'),
     ...unauthorized,
   },
 });

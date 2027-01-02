@@ -71,6 +71,13 @@
       "when": 1798892310220,
       "tag": "0009_add_subjects",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798895906378,
+      "tag": "0010_add_placement_quizzes",
+      "breakpoints": true
     }
   ]
 }

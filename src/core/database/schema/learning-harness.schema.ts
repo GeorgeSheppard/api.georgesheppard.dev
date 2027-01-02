@@ -20,6 +20,7 @@ import type {
   LessonPurpose,
   LessonQuestion,
   MapChange,
+  QuizDraft,
   Subject,
 } from '@core/types/lesson.js';
 
@@ -87,6 +88,8 @@ export const lessons = pgTable(
     kind: text('kind').$type<'lesson' | 'quiz'>().notNull().default('lesson'),
     // Unset on lessons from before the topic map, or written over MCP
     topicId: text('topic_id'),
+    // Set on a placement quiz, which finds the learner's level in a subject
+    subject: text('subject'),
     // Unset on quizzes, and on lessons from before the weekly pattern
     purpose: text('purpose').$type<LessonPurpose>(),
     title: text('title').notNull(),
@@ -98,6 +101,8 @@ export const lessons = pgTable(
     // Model and prompt version that wrote the lesson, unset when written over MCP
     writtenBy: text('written_by'),
     mapChange: jsonb('map_change').$type<MapChange>(),
+    // Answers saved before the quiz is submitted
+    draft: jsonb('draft').$type<QuizDraft>(),
     createdUtc: timestamp('created_utc', { mode: 'date', withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -160,6 +165,13 @@ export const learnerPreferences = pgTable('learner_preferences', {
   subjects: jsonb('subjects').$type<Subject[]>().notNull().default([]),
   updatedUtc: timestamp('updated_utc', { mode: 'date', withTimezone: true }).notNull().defaultNow(),
 });
+
+// Subjects the learner wants placing in, until each quiz is written
+export const placementRequests = pgTable(
+  'placement_requests',
+  { userId: text('user_id').notNull(), subject: text('subject').notNull() },
+  (table) => ({ pk: primaryKey({ columns: [table.userId, table.subject] }) })
+);
 
 // At most one row: lessons run on the server's own Claude plan, so they have a single learner
 export const lessonDelivery = pgTable(

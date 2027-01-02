@@ -6,6 +6,8 @@ export function toLesson({ lesson, response }: LessonWithResponse): Lesson {
   return LessonSchema.parse({
     ...lesson,
     topicId: lesson.topicId ?? undefined,
+    subject: lesson.subject ?? undefined,
+    draft: (!response && lesson.draft) || undefined,
     purpose: lesson.purpose ?? undefined,
     questions: response
       ? lesson.questions
@@ -26,13 +28,15 @@ export function toLesson({ lesson, response }: LessonWithResponse): Lesson {
 
 export function answersMatchQuestions(
   questions: LessonQuestion[],
-  { answers }: LessonResponse
+  { answers }: LessonResponse,
+  canSkip = false
 ): boolean {
   return (
     answers.length === questions.length &&
     questions.every(({ id, options }) => {
       const answer = answers.find(({ questionId }) => questionId === id);
       if (!answer) return false;
+      if (answer.notKnown) return canSkip && answer.choice === undefined;
       return options
         ? answer.choice !== undefined && options.includes(answer.choice)
         : answer.choice === undefined;
