@@ -1,4 +1,5 @@
-import { html } from 'hono/html';
+import { html, raw } from 'hono/html';
+import QRCode from 'qrcode';
 import type { LessonBlock } from '@core/types/lesson.js';
 import type { LessonRow } from '../queries/lessons.js';
 
@@ -24,6 +25,9 @@ export async function renderLessonEmail(
   lesson: Pick<LessonRow, 'title' | 'body' | 'questions'>,
   quizUrl: string
 ): Promise<string> {
+  // Inline, so the lesson needs no connection on the e-reader
+  const qrCode = await QRCode.toString(quizUrl, { type: 'svg', width: 300, margin: 4 });
+
   const page = await html`<!doctype html>
     <html lang="en-GB">
       <head>
@@ -50,7 +54,9 @@ export async function renderLessonEmail(
                 </li>`
             )}
           </ol>
-          <p>Answer at <a href="${quizUrl}">${quizUrl}</a></p>
+          <p>Scan this with your phone to answer:</p>
+          <div>${raw(qrCode)}</div>
+          <p>Or go to <a href="${quizUrl}">${quizUrl}</a></p>
         </article>
       </body>
     </html>`;
