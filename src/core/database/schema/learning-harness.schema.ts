@@ -46,3 +46,9 @@ export const learnerPreferences = pgTable('learner_preferences', {
   minutesPerLesson: integer('minutes_per_lesson').notNull(),
   updatedUtc: timestamp('updated_utc', { mode: 'date', withTimezone: true }).notNull().defaultNow(),
 });
+
+// Filled when the configured owner signs in, as background jobs have no session to read
+export const lessonOwners = pgTable('lesson_owners', {
+  encryptedEmail: text('encrypted_email').primaryKey(),
+  userId: text('user_id').notNull(),
+});

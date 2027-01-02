@@ -23,6 +23,8 @@ export async function verifyCognitoJwt(token: string): Promise<CognitoJwtPayload
 
 export interface CognitoIdTokenPayload extends CognitoJwtPayload {
   email: string;
+  // Federated sign-ins can send this as a string
+  email_verified?: boolean | 'true' | 'false';
   nonce?: string;
 }
 

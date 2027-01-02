@@ -1,5 +1,5 @@
 {
-  "id": "f7c46711-c7ce-462f-9316-6092b5c0f876",
+  "id": "e1bceccd-bdbb-428c-9fb9-ea019ba80718",
   "prevId": "e981d9e7-5626-4bf6-a463-8049b4982593",
   "version": "7",
   "dialect": "postgresql",
@@ -38,6 +38,28 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {}
+    },
+    "public.lesson_owners": {
+      "name": "lesson_owners",
+      "schema": "",
+      "columns": {
+        "encrypted_email": {
+          "name": "encrypted_email",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
         }
       },
       "indexes": {},

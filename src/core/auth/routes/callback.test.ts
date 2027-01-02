@@ -78,6 +78,31 @@ describe('callback route', () => {
     });
   });
 
+  it('still signs in when the lesson owner cannot be recorded', async () => {
+    vi.mocked(exchangeCodeForTokens).mockResolvedValue({
+      access_token: 'access',
+      id_token: 'id',
+      refresh_token: 'refresh',
+      expires_in: 3600,
+      token_type: 'Bearer',
+    });
+    vi.mocked(verifyCognitoIdToken).mockResolvedValue({
+      sub: 'user-123',
+      email: 'owner@example.com',
+      email_verified: true,
+    });
+    vi.mocked(encryptSession).mockResolvedValue('encrypted-session-token');
+
+    // No databaseClient is registered on this app, so the insert throws
+    const res = await appWithCallback().request('/auth/callback?code=abc&state=expected-state', {
+      headers: { cookie: 'oauth_state=expected-state' },
+      redirect: 'manual',
+    });
+
+    expect(res.headers.get('location')).not.toContain('error=auth_failed');
+    expect(res.headers.getSetCookie().some((c) => c.startsWith('session='))).toBe(true);
+  });
+
   it('redirects with auth_failed when nonce does not match', async () => {
     vi.mocked(exchangeCodeForTokens).mockResolvedValue({
       access_token: 'access',

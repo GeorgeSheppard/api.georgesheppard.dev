@@ -8,6 +8,9 @@ import { createLesson, CreateLessonRequest, CreateLessonRequestSchema } from './
 vi.mock('../../queries/lessons.js');
 import { insertLesson, markLessonEmailed } from '../../queries/lessons.js';
 
+vi.mock('../../utils/owner.js');
+import { findOwnerId } from '../../utils/owner.js';
+
 const request: CreateLessonRequest = {
   title: 'Feedback & delay',
   body: [
@@ -28,6 +31,7 @@ describe('createLesson', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(findOwnerId).mockResolvedValue('test-learner');
     vi.mocked(insertLesson).mockResolvedValue({ id: lessonId, ...request } as LessonRow);
   });
 
