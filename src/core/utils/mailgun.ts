@@ -15,7 +15,15 @@ export interface SendEmailOptions {
   };
 }
 
+export interface SendHtmlEmailOptions {
+  from: string;
+  to: string[];
+  subject: string;
+  html: string;
+}
+
 export abstract class EmailClient {
+  abstract sendHtmlEmail(options: SendHtmlEmailOptions): Promise<void>;
   abstract sendRecommendationsEmail(options: SendEmailOptions): Promise<void>;
 }
 
@@ -43,6 +51,20 @@ export class MailgunClient implements EmailClient {
     form.append('v:unsubscribeUrl', options.variables.unsubscribeUrl);
     form.append('v:unsubscribeText', options.variables.unsubscribeText);
 
+    await this.send(form);
+  }
+
+  async sendHtmlEmail({ from, to, subject, html }: SendHtmlEmailOptions): Promise<void> {
+    const form = new FormData();
+    form.append('from', from);
+    to.forEach((email) => form.append('to', email));
+    form.append('subject', subject);
+    form.append('html', html);
+
+    await this.send(form);
+  }
+
+  private async send(form: FormData): Promise<void> {
     try {
       await axios.post(`${this.baseUrl}/${this.domain}/messages`, form, {
         auth: {

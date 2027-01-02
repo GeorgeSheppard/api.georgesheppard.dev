@@ -71,6 +71,10 @@ const envSchema = z.object({
   S3_SECRET_ACCESS_KEY: z.string(),
   S3_ENDPOINT: z.string().url().optional(),
 
+  // LearningHarness (optional — lessons are stored but not emailed while unset)
+  LEARNING_HARNESS_USER_ID: z.string().optional(),
+  LEARNING_HARNESS_EMAIL: z.string().email().optional(),
+
   // Cron monitoring (optional — ping disabled when unset)
   RECOMMENDATIONS_CRON_HEALTHCHECK_URL: z.string().url().optional(),
 

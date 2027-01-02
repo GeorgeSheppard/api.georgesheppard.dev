@@ -36,7 +36,7 @@ export function createMcpTool<TInput, TOutput = unknown>(
   schema: z.ZodSchema<TInput>,
   handler: (c: ContextWithUserId, input: TInput) => Promise<TOutput>,
   outputSchema?: z.ZodSchema
-): McpTool<TInput, TOutput> {
+): McpTool<unknown, TOutput> {
   return {
     name,
     description,

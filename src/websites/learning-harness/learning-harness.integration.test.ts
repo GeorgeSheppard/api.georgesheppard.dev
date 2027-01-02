@@ -1,0 +1,123 @@
+import { test, describe, expect } from '@test/fixtures.js';
+import { createTestApp } from '@test/utils/app.js';
+import { createMockEmailClient } from '@test/mocks/email.js';
+import { createMockContext } from '@test/utils/mock-context.js';
+import { signJwt } from '@core/utils/jwt.js';
+import { lessons } from '@core/database/schema/index.js';
+import type { ContextWithUserId } from '@core/types/context.js';
+import type { App } from '../../server.js';
+import { createLesson } from './endpoints/create-lesson/create-lesson.js';
+import { getLessonHistory } from './endpoints/get-lesson-history/get-lesson-history.js';
+import { saveLessonFeedback } from './endpoints/save-lesson-feedback/save-lesson-feedback.js';
+
+const request = {
+  title: 'Feedback and delay',
+  body: [{ type: 'p' as const, text: 'Late information makes loops swing.' }],
+  questions: [
+    { id: 'q1', prompt: 'Pick one', options: ['Steer more', 'Steer less'] },
+    { id: 'q2', prompt: 'Why?' },
+  ],
+  decision: 'First lesson',
+};
+
+const answers = {
+  'q1-choice': 'Steer less',
+  'q1-confidence': 'Unsure',
+  'q2-text': 'It reacts to <b>old</b> data',
+  'q2-confidence': 'Certain',
+  'q2-unclear': 'Damping',
+  level: 'About right',
+};
+
+const post = (app: App, path: string, form: Record<string, string>) =>
+  app.request(path, { method: 'POST', body: new URLSearchParams(form) });
+
+describe('LearningHarness', () => {
+  test.afterEach(async ({ dbClient }) => {
+    await dbClient.db.delete(lessons);
+  });
+
+  test('takes a lesson from creation to quiz to feedback', async ({ dbClient }) => {
+    const app = await createTestApp({ databaseClient: dbClient });
+    const c = (userId = 'test-learner') =>
+      createMockContext<ContextWithUserId>({
+        userId,
+        databaseClient: dbClient,
+        emailClient: createMockEmailClient(),
+      });
+
+    const { lessonId, quizUrl, emailed } = await createLesson(c(), request);
+    expect(emailed).toBe(true);
+    const { pathname } = new URL(quizUrl);
+
+    const quiz = await app.request(pathname);
+    expect(quiz.status).toBe(200);
+    expect(await quiz.text()).toContain('name="q1-choice"');
+
+    expect((await post(app, pathname, { ...answers, 'q2-confidence': '' })).status).toBe(400);
+    expect(
+      (await saveLessonFeedback(c(), { lessonId, feedback: { overall: 'x', byQuestion: {} } }))
+        .success
+    ).toBe(false);
+
+    const submitted = await post(app, pathname, answers);
+    expect(submitted.status).toBe(303);
+    expect(submitted.headers.get('location')).toBe(pathname);
+
+    await post(app, pathname, { ...answers, 'q2-text': 'changed my mind' });
+    const feedback = { overall: 'Good instinct.', byQuestion: { q2: 'Yes, and damping is next.' } };
+    expect((await saveLessonFeedback(c('someone-else'), { lessonId, feedback })).success).toBe(
+      false
+    );
+    expect((await saveLessonFeedback(c(), { lessonId, feedback })).success).toBe(true);
+
+    const page = await (await app.request(pathname)).text();
+    expect(page).toContain('It reacts to &lt;b&gt;old&lt;/b&gt; data');
+    expect(page).toContain('Yes, and damping is next.');
+    expect(page).not.toContain('<form');
+
+    const history = await getLessonHistory(c(), { limit: 10 });
+    expect(history.lessons).toHaveLength(1);
+    expect(history.lessons[0]).toMatchObject({
+      id: lessonId,
+      decision: 'First lesson',
+      emailed: true,
+      response: {
+        answers: [
+          { questionId: 'q1', choice: 'Steer less', confidence: 'Unsure' },
+          { questionId: 'q2', text: 'It reacts to <b>old</b> data', unclear: 'Damping' },
+        ],
+        level: 'About right',
+        feedback,
+      },
+    });
+    expect((await getLessonHistory(c('someone-else'), { limit: 10 })).lessons).toEqual([]);
+  });
+
+  test('returns 404 for unknown quizzes', async ({ dbClient }) => {
+    const app = await createTestApp({ databaseClient: dbClient });
+    const path = '/learning-harness/quiz/550e8400-e29b-41d4-a716-446655440000';
+    expect((await app.request(path)).status).toBe(404);
+    expect((await post(app, path, answers)).status).toBe(404);
+  });
+
+  test('exposes the tools over MCP', async ({ dbClient }) => {
+    const app = await createTestApp({ databaseClient: dbClient });
+    const response = await app.request('/mcp', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${await signJwt('test-learner')}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'get_lesson_history', arguments: {} },
+      }),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain('"structuredContent":{"lessons":[]}');
+  });
+});

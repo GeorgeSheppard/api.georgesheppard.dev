@@ -14,6 +14,10 @@ import { registerShelfieRoutes } from '@websites/shelfie/index.js';
 import { registerRoutes as registerMiseRoutes, tools as miseTools } from '@websites/mise/index.js';
 import { registerRoutes as registerTflRoutes } from '@websites/tfl/index.js';
 import { registerRoutes as registerFlightsRoutes } from '@websites/flights/index.js';
+import {
+  registerRoutes as registerLearningHarnessRoutes,
+  tools as learningHarnessTools,
+} from '@websites/learning-harness/index.js';
 import { registerMcpSseRoute } from '@core/mcp/sse.js';
 import { registerAuthRoutes } from '@core/auth/index.js';
 import { isAllowedOrigin } from '@core/auth/redirect.js';
@@ -113,9 +117,10 @@ export async function createApp(dependencies: AppDependencies) {
   registerMiseRoutes(app);
   registerTflRoutes(app);
   registerFlightsRoutes(app);
+  registerLearningHarnessRoutes(app);
 
   // Register MCP with all tools from all websites
-  const allMcpTools = [...miseTools];
+  const allMcpTools = [...miseTools, ...learningHarnessTools];
   registerMcpSseRoute(app, allMcpTools);
 
   // Register Swagger UI and OpenAPI spec

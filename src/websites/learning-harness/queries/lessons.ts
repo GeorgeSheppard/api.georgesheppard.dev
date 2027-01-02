@@ -1,0 +1,83 @@
+import { and, desc, eq } from 'drizzle-orm';
+import { lessonResponses, lessons } from '@core/database/schema/index.js';
+import type { DatabaseClient } from '@core/database/client.js';
+import type { LessonFeedback } from '@core/types/lesson.js';
+import type { LessonResponse } from '../schemas.js';
+
+type Db = DatabaseClient['db'];
+
+export type LessonRow = typeof lessons.$inferSelect;
+export type LessonResponseRow = typeof lessonResponses.$inferSelect;
+export interface LessonWithResponse {
+  lesson: LessonRow;
+  response: LessonResponseRow | null;
+}
+
+export async function insertLesson(
+  db: Db,
+  lesson: Pick<LessonRow, 'userId' | 'title' | 'body' | 'questions' | 'decision'>
+): Promise<LessonRow> {
+  const [row] = await db.insert(lessons).values(lesson).returning();
+  return row;
+}
+
+export async function markLessonEmailed(db: Db, lessonId: string): Promise<void> {
+  await db.update(lessons).set({ emailedUtc: new Date() }).where(eq(lessons.id, lessonId));
+}
+
+export async function findLesson(db: Db, lessonId: string): Promise<LessonWithResponse | null> {
+  const [row] = await db
+    .select({ lesson: lessons, response: lessonResponses })
+    .from(lessons)
+    .leftJoin(lessonResponses, eq(lessonResponses.lessonId, lessons.id))
+    .where(eq(lessons.id, lessonId))
+    .limit(1);
+  return row ?? null;
+}
+
+export async function findLessonHistory(
+  db: Db,
+  userId: string,
+  limit: number
+): Promise<LessonWithResponse[]> {
+  return db
+    .select({ lesson: lessons, response: lessonResponses })
+    .from(lessons)
+    .leftJoin(lessonResponses, eq(lessonResponses.lessonId, lessons.id))
+    .where(eq(lessons.userId, userId))
+    .orderBy(desc(lessons.createdUtc))
+    .limit(limit);
+}
+
+export async function insertLessonResponse(
+  db: Db,
+  lessonId: string,
+  response: LessonResponse
+): Promise<boolean> {
+  const rows = await db
+    .insert(lessonResponses)
+    .values({ lessonId, ...response })
+    .onConflictDoNothing()
+    .returning({ lessonId: lessonResponses.lessonId });
+  return rows.length > 0;
+}
+
+export async function updateLessonFeedback(
+  db: Db,
+  userId: string,
+  lessonId: string,
+  feedback: LessonFeedback
+): Promise<boolean> {
+  const [owned] = await db
+    .select({ id: lessons.id })
+    .from(lessons)
+    .where(and(eq(lessons.id, lessonId), eq(lessons.userId, userId)));
+  if (!owned) return false;
+
+  const rows = await db
+    .update(lessonResponses)
+    .set({ feedback })
+    .where(eq(lessonResponses.lessonId, lessonId))
+    .returning({ lessonId: lessonResponses.lessonId });
+  return rows.length > 0;
+}

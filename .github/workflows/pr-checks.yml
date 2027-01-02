@@ -87,6 +87,18 @@ jobs:
       - name: Run Shelfie Integration Tests
         run: pnpm test:integration:shelfie
 
+  integration-learning-harness:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v3
+
+      - name: Setup Environment
+        uses: ./.github/actions/setup-env
+
+      - name: Run LearningHarness Integration Tests
+        run: pnpm test:integration:learning-harness
+
   integration-tfl:
     runs-on: ubuntu-latest
     steps:
