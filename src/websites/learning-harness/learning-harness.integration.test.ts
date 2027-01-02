@@ -24,12 +24,11 @@ const request = {
 
 const response = {
   answers: [
-    { questionId: 'q1', choice: 'Steer less', text: '', confidence: 'Unsure' as const },
+    { questionId: 'q1', choice: 'Steer less', text: '', confidence: 40 },
     {
       questionId: 'q2',
       text: 'It reacts to old data',
-      confidence: 'Certain' as const,
-      unclear: 'Damping',
+      confidence: 90,
     },
   ],
   level: 'About right' as const,

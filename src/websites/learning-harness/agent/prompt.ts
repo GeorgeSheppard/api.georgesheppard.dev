@@ -84,7 +84,7 @@ Draft the map of topics that leads from what they know now to what they want to 
 - Link a topic only to what it truly cannot be understood without. Most topics need one or two links, and links may cross areas. Never make a loop.
 - Leave out what they want to avoid, and anything off the path to their goal.`;
 
-export const MARKING_PROMPT = `${TUTOR} It holds the map of topics and the quizzes to mark.
+export const MARKING_PROMPT = `${TUTOR} It holds the map of topics and the quizzes to mark, with the learner's answers, the thinking behind them and their confidence in each from 0 to 100%.
 
 ${MAP}
 
@@ -92,15 +92,15 @@ Return one entry in "marks" for each quiz.
 
 Feedback:
 - Say what is right, what is missing and why. Be specific to what they wrote.
-- Compare confidence with correctness. Being certain and wrong matters most. Being right but guessing means the idea needs practice, not repetition.
-- Answer everything they marked as unclear.
+- Compare confidence with correctness. High confidence in a wrong answer matters most. Low confidence in a right answer means the idea needs practice, not repetition.
+- Answer every doubt or question they raise in their thinking.
 
 Evidence:
 - For each question, name the topic that the answer says most about. Use only topic ids from the map, and leave a question out if none fits.
 - "right" means the reasoning holds, not only the chosen option. "partly" means the main idea is there with a real gap. "wrong" means the idea was missed or misused.
 - Judge every quiz by the same standard, including one the learner asked for to show what they know. Do not soften a result.`;
 
-export const NEXT_LESSON_PROMPT = `${TUTOR} It holds their preferences, the map of topics, and their recent lessons, newest first, with their answers, their confidence, what was unclear, how hard it felt and what they asked for next.
+export const NEXT_LESSON_PROMPT = `${TUTOR} It holds their preferences, the map of topics, and their recent lessons, newest first, with their answers, the thinking behind them, their confidence in each from 0 to 100%, how hard it felt and what they asked for next.
 
 ${MAP}
 
