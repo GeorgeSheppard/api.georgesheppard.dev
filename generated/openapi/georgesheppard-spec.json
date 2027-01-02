@@ -4435,6 +4435,37 @@
         }
       }
     },
+    "/learning-harness/lessons/{id}/qr.png": {
+      "get": {
+        "tags": [
+          "learning-harness"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "QR code linking to the quiz",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/learning-harness/lessons/{id}/response": {
       "post": {
         "tags": [

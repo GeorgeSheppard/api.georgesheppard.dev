@@ -22,7 +22,8 @@ function renderLessonBody(blocks: LessonBlock[]) {
 
 export async function renderLessonEmail(
   lesson: Pick<LessonRow, 'title' | 'body' | 'questions'>,
-  quizUrl: string
+  quizUrl: string,
+  qrCodeUrl: string
 ): Promise<string> {
   const page = await html`<!doctype html>
     <html lang="en-GB">
@@ -50,7 +51,11 @@ export async function renderLessonEmail(
                 </li>`
             )}
           </ol>
-          <p>Answer at <a href="${quizUrl}">${quizUrl}</a></p>
+          <p>Scan this with your phone to answer:</p>
+          <p>
+            <img src="${qrCodeUrl}" alt="QR code for the quiz" width="300" height="300" />
+          </p>
+          <p>Or go to <a href="${quizUrl}">${quizUrl}</a></p>
         </article>
       </body>
     </html>`;

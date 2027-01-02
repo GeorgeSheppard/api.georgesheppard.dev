@@ -50,6 +50,9 @@ describe('createLesson', () => {
     expect(email.html).toContain('&lt;script&gt;');
     expect(email.html).toMatch(/<ul>\s*<li>one<\/li><li>two<\/li>\s*<\/ul>/);
     expect(email.html).toContain(`href="${quizUrl}"`);
+    expect(email.html).toMatch(
+      new RegExp(`<img src="http[^"]+/learning-harness/lessons/${lessonId}/qr\\.png"`)
+    );
     expect(markLessonEmailed).toHaveBeenCalled();
   });
 

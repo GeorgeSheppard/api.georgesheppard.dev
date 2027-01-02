@@ -93,6 +93,16 @@ describe('LearningHarness', () => {
     const path = `/lessons/${lessonId}`;
 
     expect((await app.request(`/learning-harness${path}`)).status).toBe(401);
+
+    const qrCode = await app.request(`/learning-harness${path}/qr.png`);
+    expect(qrCode.status).toBe(200);
+    expect(qrCode.headers.get('Content-Type')).toBe('image/png');
+    expect(
+      Buffer.from(await qrCode.arrayBuffer())
+        .subarray(1, 4)
+        .toString()
+    ).toBe('PNG');
+
     expect((await call('someone-else', 'GET', path)).status).toBe(404);
     expect((await call('someone-else', 'POST', `${path}/response`, response)).status).toBe(404);
     expect(
