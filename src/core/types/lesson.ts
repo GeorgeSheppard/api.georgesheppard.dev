@@ -30,6 +30,14 @@ export interface LessonFeedback {
   byQuestion: Record<string, string>;
 }
 
+export type CommentKind = 'unclear' | 'question' | 'problem';
+
+export interface LessonCorrection {
+  blockIndex: number;
+  /** The text before it was corrected */
+  was: string;
+}
+
 export type LessonPurpose = 'new-topic' | 'review' | 'apply';
 
 export interface Subject {

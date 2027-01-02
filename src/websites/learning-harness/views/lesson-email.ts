@@ -61,7 +61,10 @@ export async function renderLessonEmail(
                 </li>`
             )}
           </ol>
-          <p>Scan this with your phone to answer:</p>
+          <p>
+            Scan this with your phone to answer. You can also ask about the lesson there, or say
+            what was unclear or bad, without doing the quiz.
+          </p>
           <div>${raw(qrCode)}</div>
           <p>Or go to <a href="${quizUrl}">${quizUrl}</a></p>
         </article>

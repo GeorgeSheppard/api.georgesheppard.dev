@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { jwtAuthMiddleware } from '@core/middleware/jwt-auth.js';
 import { GetLessonHistoryResponseSchema } from './endpoints/get-lesson-history/get-lesson-history.js';
 import { DeliverySchema, StartDeliverySchema } from './endpoints/delivery/delivery.js';
+import { AddCommentSchema } from './endpoints/add-comment/add-comment.js';
 import { UpdateTopicSchema } from './endpoints/update-topic/update-topic.js';
 import { PreferencesSchema } from './endpoints/preferences/preferences.js';
 import { SubjectsSchema, UpdateSubjectsSchema } from './endpoints/subjects/subjects.js';
@@ -94,6 +95,22 @@ export const saveDraftRoute = createRoute({
     204: { description: 'Answers saved, to finish later on any device' },
     404: json(ErrorSchema, 'Lesson not found'),
     409: json(ErrorSchema, 'Quiz already submitted'),
+    ...unauthorized,
+  },
+});
+
+export const addCommentRoute = createRoute({
+  ...shared,
+  method: 'post',
+  path: '/learning-harness/lessons/{id}/comments',
+  request: {
+    params: lessonParams,
+    body: { content: { 'application/json': { schema: AddCommentSchema } }, required: true },
+  },
+  responses: {
+    201: json(LessonSchema, 'The lesson with the comment. A reply is being written'),
+    400: json(ErrorSchema, 'Nothing to reply to, or no such part of the lesson'),
+    404: json(ErrorSchema, 'Lesson not found'),
     ...unauthorized,
   },
 });

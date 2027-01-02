@@ -22,6 +22,8 @@ import {
   NextLesson,
   PLACEMENT_PROMPT,
   PlacementQuiz,
+  Reply,
+  REPLY_PROMPT,
   TOPIC_QUIZ_PROMPT,
   TopicQuiz,
   UNIT_PROMPT,
@@ -33,9 +35,15 @@ import {
   startDelivery,
   stopDelivery,
 } from '../queries/delivery.js';
-import { findLessonHistory, insertLesson, insertLessonResponse } from '../queries/lessons.js';
+import { insertComment } from '../queries/comments.js';
+import {
+  findLesson,
+  findLessonHistory,
+  insertLesson,
+  insertLessonResponse,
+} from '../queries/lessons.js';
 import { findOpenPlacements, requestPlacement } from '../queries/placement.js';
-import { upsertPreferences } from '../queries/preferences.js';
+import { findPreferences, upsertPreferences } from '../queries/preferences.js';
 import {
   findStoredMap,
   requestQuiz,
@@ -103,9 +111,11 @@ function tutor(
     next?: NextLesson;
     quiz?: TopicQuiz;
     placement?: PlacementQuiz;
+    replies?: Reply['replies'];
   } = {}
 ) {
   const replies = new Map<string, unknown>([
+    [REPLY_PROMPT, { replies: output.replies ?? [] }],
     [MARKING_PROMPT, { marks: output.marks ?? [] }],
     [UNIT_PROMPT, output.unit ?? unitPlan],
     [NEXT_LESSON_PROMPT, output.next ?? nextLesson],
@@ -221,6 +231,48 @@ describe('processLessonJob', () => {
       { result: 'right', confidence: 90 },
       { result: 'right', confidence: 90 },
     ]);
+  });
+
+  test('replies to comments, corrects the lesson and keeps writing notes', async ({ dbClient }) => {
+    const { db } = dbClient;
+    const lessonId = await storeLesson(dbClient, new Date());
+    await insertComment(db, { lessonId, kind: 'problem', blockIndex: 0, text: 'That is wrong' });
+    await insertComment(db, { lessonId, kind: 'problem', text: 'Too much jargon' });
+    const [wrong, jargon] = (await findLesson(db, lessonId))!.comments;
+
+    const { generator, promptsFor } = tutor({
+      replies: [
+        {
+          commentId: wrong.id,
+          reply: 'You are right.',
+          corrections: [
+            { blockIndex: 0, text: 'Start from the base rate.' },
+            { blockIndex: 7, text: 'Dropped' },
+          ],
+        },
+        { commentId: jargon.id, reply: 'Noted.', corrections: [], writingNote: 'Avoid\njargon' },
+        { commentId: 'made-up', reply: 'Dropped', corrections: [], writingNote: 'Dropped' },
+      ],
+    });
+    await processLessonJob(dbClient, createMockEmailClient(), generator);
+    await processLessonJob(dbClient, createMockEmailClient(), generator);
+
+    expect(promptsFor(REPLY_PROMPT)).toMatchObject([
+      { commentIds: [wrong.id, jargon.id], lesson: { id: lessonId } },
+    ]);
+    const { lesson: corrected, comments } = (await findLesson(db, lessonId))!;
+    expect(corrected.body).toEqual([{ type: 'p', text: 'Start from the base rate.' }]);
+    expect(comments).toMatchObject([
+      {
+        reply: 'You are right.',
+        corrections: [{ blockIndex: 0, was: 'Start from how common the thing is.' }],
+      },
+      { reply: 'Noted.', corrections: [] },
+    ]);
+    expect(await findPreferences(db, userId)).toMatchObject({
+      writingNotes: 'Avoid jargon',
+      subjects: [{ name: 'Evidence' }],
+    });
   });
 
   test('ends a unit with its task, then plans the next', async ({ dbClient }) => {

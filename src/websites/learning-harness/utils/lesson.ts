@@ -2,7 +2,7 @@ import type { LessonQuestion } from '@core/types/lesson.js';
 import type { LessonWithResponse } from '../queries/lessons.js';
 import { Lesson, LessonResponse, LessonSchema } from '../schemas.js';
 
-export function toLesson({ lesson, response }: LessonWithResponse): Lesson {
+export function toLesson({ lesson, response, comments }: LessonWithResponse): Lesson {
   return LessonSchema.parse({
     ...lesson,
     topicId: lesson.topicId ?? undefined,
@@ -15,6 +15,12 @@ export function toLesson({ lesson, response }: LessonWithResponse): Lesson {
       : lesson.questions.map((question) => ({ ...question, rightAnswer: undefined })),
     createdUtc: lesson.createdUtc.toISOString(),
     emailed: lesson.emailedUtc !== null,
+    comments: comments.map((comment) => ({
+      ...comment,
+      blockIndex: comment.blockIndex ?? undefined,
+      reply: comment.reply ?? undefined,
+      createdUtc: comment.createdUtc.toISOString(),
+    })),
     response: response
       ? {
           answers: response.answers,

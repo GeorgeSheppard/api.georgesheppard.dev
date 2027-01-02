@@ -8,6 +8,7 @@ import {
   buildMarkingPrompt,
   buildNextLessonPrompt,
   buildPlacementPrompt,
+  buildReplyPrompt,
   buildTopicQuizPrompt,
   buildUnitPrompt,
   LESSON_MODEL,
@@ -18,6 +19,8 @@ import {
   PLACEMENT_PROMPT,
   PlacementQuizSchema,
   PROMPT_VERSION,
+  REPLY_PROMPT,
+  ReplySchema,
   TOPIC_QUIZ_PROMPT,
   TopicQuizSchema,
   UNIT_PROMPT,
@@ -28,9 +31,11 @@ import {
   Preferences,
   PreferencesSchema,
 } from '../endpoints/preferences/preferences.js';
+import { findLessonsToReplyTo, saveReply, updateLessonBody } from '../queries/comments.js';
 import { findDelivery, setExtraLessonRequested } from '../queries/delivery.js';
 import {
   findEarlierLessons,
+  findLesson,
   findLessonHistory,
   findPlacementQuizzes,
   findUnmarked,
@@ -43,7 +48,7 @@ import {
   findOpenPlacements,
   requestPlacement,
 } from '../queries/placement.js';
-import { findPreferences } from '../queries/preferences.js';
+import { addWritingNotes, findPreferences } from '../queries/preferences.js';
 import {
   clearQuizRequest,
   findFinishedUnits,
@@ -77,7 +82,7 @@ const forTutor = (row: LessonWithResponse) => ({ ...toLesson(row), draft: undefi
 export type LessonJobOutcome = 'delivered' | 'turned-off' | 'nothing-due' | 'waiting-for-answers';
 
 /**
- * Runs daily, and whenever the learner submits answers or asks for a lesson or quiz. Each step saves
+ * Runs daily, and whenever the learner submits answers, comments or asks for a lesson or quiz. Each step saves
  * its result, so a retry carries on from the step that failed.
  */
 export async function processLessonJob(
@@ -88,6 +93,8 @@ export async function processLessonJob(
   const delivery = await findDelivery(db);
   if (!delivery) return finish('turned-off');
   const { userId, sendTo } = delivery;
+
+  await replyToComments(db, generator, userId);
 
   const stored = await findPreferences(db, userId);
   const preferences = stored ? PreferencesSchema.parse(stored) : DEFAULT_PREFERENCES;
@@ -222,6 +229,50 @@ async function writeLesson(
   if (isExtra) await setExtraLessonRequested(db, userId, false);
   if (topicId) await setLessonRequested(db, userId, topicId, false);
   if (plan.finishesUnitId) await finishUnit(db, plan.finishesUnitId);
+}
+
+async function replyToComments(
+  db: Db,
+  generator: StructuredGenerator,
+  userId: string
+): Promise<void> {
+  for (const lessonId of await findLessonsToReplyTo(db, userId)) {
+    const found = await findLesson(db, lessonId);
+    if (!found) continue;
+    const lesson = forTutor(found);
+    const stored = await findPreferences(db, userId);
+    const { replies } = await generator.generate({
+      model: LESSON_MODEL,
+      system: REPLY_PROMPT,
+      prompt: buildReplyPrompt(
+        lesson,
+        stored ? PreferencesSchema.parse(stored) : DEFAULT_PREFERENCES
+      ),
+      schema: ReplySchema,
+    });
+
+    await db.transaction(async (tx) => {
+      const body = [...lesson.body];
+      const notes: string[] = [];
+      for (const { commentId, reply, corrections, writingNote } of replies) {
+        if (!lesson.comments.some(({ id, reply }) => id === commentId && !reply)) continue;
+        const changed = corrections.filter(
+          ({ blockIndex, text }) => body[blockIndex] && body[blockIndex].text !== text
+        );
+        await saveReply(
+          tx,
+          commentId,
+          reply,
+          changed.map(({ blockIndex }) => ({ blockIndex, was: body[blockIndex].text }))
+        );
+        for (const { blockIndex, text } of changed)
+          body[blockIndex] = { ...body[blockIndex], text };
+        if (writingNote) notes.push(writingNote);
+      }
+      await updateLessonBody(tx, lessonId, body);
+      await addWritingNotes(tx, userId, notes);
+    });
+  }
 }
 
 async function markQuizzes(db: Db, generator: StructuredGenerator, userId: string): Promise<void> {
