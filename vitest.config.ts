@@ -42,6 +42,15 @@ export default defineConfig({
       {
         extends: true,
         test: {
+          name: 'integration:learning-harness',
+          include: ['src/websites/learning-harness/**/*.integration.test.ts'],
+          testTimeout: 60000,
+          hookTimeout: 120000,
+        },
+      },
+      {
+        extends: true,
+        test: {
           name: 'integration:tfl',
           include: ['src/websites/tfl/**/*.integration.test.ts'],
         },

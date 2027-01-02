@@ -3979,6 +3979,973 @@
           }
         }
       }
+    },
+    "/learning-harness/lessons": {
+      "get": {
+        "tags": [
+          "learning-harness"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 30
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lessons, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "lessons": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "body": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "p",
+                                    "h2",
+                                    "li"
+                                  ]
+                                },
+                                "text": {
+                                  "type": "string",
+                                  "minLength": 1
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "text"
+                              ]
+                            }
+                          },
+                          "questions": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[a-z0-9]+$"
+                                },
+                                "prompt": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "options": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "minItems": 2
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "prompt"
+                              ]
+                            }
+                          },
+                          "decision": {
+                            "type": "string"
+                          },
+                          "createdUtc": {
+                            "type": "string"
+                          },
+                          "emailed": {
+                            "type": "boolean"
+                          },
+                          "response": {
+                            "type": "object",
+                            "properties": {
+                              "answers": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "questionId": {
+                                      "type": "string"
+                                    },
+                                    "choice": {
+                                      "type": "string"
+                                    },
+                                    "text": {
+                                      "type": "string",
+                                      "maxLength": 5000
+                                    },
+                                    "confidence": {
+                                      "type": "string",
+                                      "enum": [
+                                        "Guessing",
+                                        "Unsure",
+                                        "Fairly sure",
+                                        "Certain"
+                                      ]
+                                    },
+                                    "unclear": {
+                                      "type": "string",
+                                      "maxLength": 5000
+                                    }
+                                  },
+                                  "required": [
+                                    "questionId",
+                                    "text",
+                                    "confidence"
+                                  ]
+                                }
+                              },
+                              "level": {
+                                "type": "string",
+                                "enum": [
+                                  "Too easy",
+                                  "About right",
+                                  "Too hard"
+                                ]
+                              },
+                              "nextRequest": {
+                                "type": "string",
+                                "maxLength": 5000
+                              },
+                              "submittedUtc": {
+                                "type": "string"
+                              },
+                              "feedback": {
+                                "type": "object",
+                                "properties": {
+                                  "overall": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "byQuestion": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    },
+                                    "description": "Feedback keyed by question id"
+                                  }
+                                },
+                                "required": [
+                                  "overall",
+                                  "byQuestion"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "answers",
+                              "submittedUtc"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title",
+                          "body",
+                          "questions",
+                          "decision",
+                          "createdUtc",
+                          "emailed"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "lessons"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/learning-harness/lessons/{id}": {
+      "get": {
+        "tags": [
+          "learning-harness"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The lesson, with the quiz response when submitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "body": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "p",
+                              "h2",
+                              "li"
+                            ]
+                          },
+                          "text": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "text"
+                        ]
+                      }
+                    },
+                    "questions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9]+$"
+                          },
+                          "prompt": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "options": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "minItems": 2
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "prompt"
+                        ]
+                      }
+                    },
+                    "decision": {
+                      "type": "string"
+                    },
+                    "createdUtc": {
+                      "type": "string"
+                    },
+                    "emailed": {
+                      "type": "boolean"
+                    },
+                    "response": {
+                      "type": "object",
+                      "properties": {
+                        "answers": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "questionId": {
+                                "type": "string"
+                              },
+                              "choice": {
+                                "type": "string"
+                              },
+                              "text": {
+                                "type": "string",
+                                "maxLength": 5000
+                              },
+                              "confidence": {
+                                "type": "string",
+                                "enum": [
+                                  "Guessing",
+                                  "Unsure",
+                                  "Fairly sure",
+                                  "Certain"
+                                ]
+                              },
+                              "unclear": {
+                                "type": "string",
+                                "maxLength": 5000
+                              }
+                            },
+                            "required": [
+                              "questionId",
+                              "text",
+                              "confidence"
+                            ]
+                          }
+                        },
+                        "level": {
+                          "type": "string",
+                          "enum": [
+                            "Too easy",
+                            "About right",
+                            "Too hard"
+                          ]
+                        },
+                        "nextRequest": {
+                          "type": "string",
+                          "maxLength": 5000
+                        },
+                        "submittedUtc": {
+                          "type": "string"
+                        },
+                        "feedback": {
+                          "type": "object",
+                          "properties": {
+                            "overall": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "byQuestion": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "string"
+                              },
+                              "description": "Feedback keyed by question id"
+                            }
+                          },
+                          "required": [
+                            "overall",
+                            "byQuestion"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "answers",
+                        "submittedUtc"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "body",
+                    "questions",
+                    "decision",
+                    "createdUtc",
+                    "emailed"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Lesson not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/learning-harness/lessons/{id}/response": {
+      "post": {
+        "tags": [
+          "learning-harness"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "answers": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "questionId": {
+                          "type": "string"
+                        },
+                        "choice": {
+                          "type": "string"
+                        },
+                        "text": {
+                          "type": "string",
+                          "maxLength": 5000
+                        },
+                        "confidence": {
+                          "type": "string",
+                          "enum": [
+                            "Guessing",
+                            "Unsure",
+                            "Fairly sure",
+                            "Certain"
+                          ]
+                        },
+                        "unclear": {
+                          "type": "string",
+                          "maxLength": 5000
+                        }
+                      },
+                      "required": [
+                        "questionId",
+                        "text",
+                        "confidence"
+                      ]
+                    }
+                  },
+                  "level": {
+                    "type": "string",
+                    "enum": [
+                      "Too easy",
+                      "About right",
+                      "Too hard"
+                    ]
+                  },
+                  "nextRequest": {
+                    "type": "string",
+                    "maxLength": 5000
+                  }
+                },
+                "required": [
+                  "answers"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Quiz submitted"
+          },
+          "400": {
+            "description": "Answers do not match the questions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Lesson not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Quiz already submitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/learning-harness/preferences": {
+      "get": {
+        "tags": [
+          "learning-harness"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lesson preferences",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "topics": {
+                      "type": "string",
+                      "maxLength": 5000,
+                      "description": "What the learner wants lessons about, in their words"
+                    },
+                    "avoid": {
+                      "type": "string",
+                      "maxLength": 5000,
+                      "description": "What the learner does not want"
+                    },
+                    "minutesPerLesson": {
+                      "type": "integer",
+                      "minimum": 5,
+                      "maximum": 60,
+                      "description": "Reading and quiz time together"
+                    }
+                  },
+                  "required": [
+                    "topics",
+                    "avoid",
+                    "minutesPerLesson"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "learning-harness"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "topics": {
+                    "type": "string",
+                    "maxLength": 5000,
+                    "description": "What the learner wants lessons about, in their words"
+                  },
+                  "avoid": {
+                    "type": "string",
+                    "maxLength": 5000,
+                    "description": "What the learner does not want"
+                  },
+                  "minutesPerLesson": {
+                    "type": "integer",
+                    "minimum": 5,
+                    "maximum": 60,
+                    "description": "Reading and quiz time together"
+                  }
+                },
+                "required": [
+                  "topics",
+                  "avoid",
+                  "minutesPerLesson"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated preferences",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "topics": {
+                      "type": "string",
+                      "maxLength": 5000,
+                      "description": "What the learner wants lessons about, in their words"
+                    },
+                    "avoid": {
+                      "type": "string",
+                      "maxLength": 5000,
+                      "description": "What the learner does not want"
+                    },
+                    "minutesPerLesson": {
+                      "type": "integer",
+                      "minimum": 5,
+                      "maximum": 60,
+                      "description": "Reading and quiz time together"
+                    }
+                  },
+                  "required": [
+                    "topics",
+                    "avoid",
+                    "minutesPerLesson"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/learning-harness/delivery": {
+      "get": {
+        "tags": [
+          "learning-harness"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Whether daily lessons are on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "on",
+                        "off",
+                        "taken"
+                      ],
+                      "description": "\"taken\" when another account already receives the lessons from this server"
+                    },
+                    "sendTo": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "learning-harness"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sendTo": {
+                    "type": "string",
+                    "maxLength": 254,
+                    "format": "email",
+                    "description": "Where to email lessons, e.g. an e-reader"
+                  }
+                },
+                "required": [
+                  "sendTo"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Daily lessons are on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "on",
+                        "off",
+                        "taken"
+                      ],
+                      "description": "\"taken\" when another account already receives the lessons from this server"
+                    },
+                    "sendTo": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another account already receives the lessons",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "learning-harness"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Daily lessons are off"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 }
